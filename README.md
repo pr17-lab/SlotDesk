@@ -1,11 +1,28 @@
 # SlotDesk
 
-A multi-tenant appointment booking app: an API and a React client. Businesses (organizations) have staff and bookable resources, such as a person or a room. The two things it is built to get right are:
-
-- **No double booking**, even when many people book the same slot at the same moment. The database enforces it.
-- **No data leaking between organizations.** Every organization route checks membership, and every query is scoped to the organization.
-
 [![CI](https://github.com/pr17-lab/SlotDesk/actions/workflows/ci.yml/badge.svg)](https://github.com/pr17-lab/SlotDesk/actions/workflows/ci.yml)
+
+SlotDesk is a booking tool for small businesses such as clinics and studios. Staff set up their rooms or people and working hours, then book customers into free slots, and customers can also book themselves at a public link without an account. Two bookings for the same slot can never both succeed.
+
+**Live app:** [slotdesk-wfgi.onrender.com](https://slotdesk-wfgi.onrender.com) (the API health check is `/api/health`). It runs on a free instance that sleeps after 15 minutes without requests, so the first visit can take about 30 seconds.
+
+<!-- Screenshot or GIF of the schedule goes here -->
+
+### Try it in 5 steps
+
+1. Sign up with any email address and a password of at least 15 characters.
+2. Create an organization.
+3. Click **Create sample data**. You get a consultation room, a 30-minute service and weekday hours from 9 to 5 in your time zone.
+4. Click a free slot on the schedule, enter a guest's name and email, and book it. Then cancel it from the bookings list.
+5. On the organization page, type a **Link name** and click **Turn on online booking**. Open the link it shows in a private window and book a time more than a day ahead with a made-up name and email. Back on the room's page, the booking shows in the list with an **Online** badge. The confirmation also gives a cancel link: open it, cancel, and staff see the booking as **Cancelled**.
+
+### What is technically interesting
+
+- **No double booking, enforced by the database.** A PostgreSQL exclusion constraint refuses overlapping bookings. Race tests send 30 connections and 10 simultaneous HTTP requests at one slot, and exactly one wins every round. A mutation test proves the race tests would catch a double booking.
+- **Tenant isolation.** Every organization route checks membership, and a non-member gets the same 404 as for an organization that does not exist. Composite foreign keys stop cross-organization references, and every organization endpoint has an isolation test.
+- **Booking without a login.** The public page needs no account, so it is guarded in other ways: a Cloudflare Turnstile bot check, limits per address, and at most 20 online bookings per room in any 24 hours. A retried booking with the same `Idempotency-Key` gets the same booking back instead of a second one. The cancel link's secret sits after the `#`, so it never reaches a server log, and only its SHA-256 is stored.
+- **Time zones and daylight saving.** Each resource has its own IANA time zone, and all times are stored in UTC. Free slots stay correct across clock changes, with tests for New York's two changes each year.
+- **Tested end to end.** Every push runs the server, client and database tests, plus browser tests on the built app: staff sign up and book a slot, and a customer books online and cancels with the link.
 
 ## Status
 
@@ -18,8 +35,10 @@ This is a work in progress. What exists and is tested today:
 - Services (create, list, view, update), each with a duration of 5 to 480 minutes.
 - Working hours per resource (a weekly timetable in the resource's time zone, replaced as a whole week).
 - Availability: the free start times for a service on a resource, in UTC, with daylight saving changes handled.
-- Booking a guest customer into a slot (owner or staff), accepted only for a start the availability route would offer.
+- Booking a guest customer into a slot (owner or staff), accepted only for a start the availability route would offer. A retry with the same idempotency key returns the first booking instead of booking twice.
 - Listing a resource's bookings by local date, viewing one booking, and cancelling a booking (owner or staff).
+- Online booking: the owner turns on a public page at `/book/<link name>`, where customers book up to 30 days ahead without an account, after a bot check. Customers get no email.
+- A private cancel link for each online booking, `/manage#<secret>`. It works until 24 hours before the start; after that the customer contacts the business. Staff can cancel any booking at any time.
 - The booking tables, including a database rule that makes overlapping confirmed bookings impossible, and tests that prove it under 30 concurrent connections and under 10 simultaneous requests to the booking route.
 - The API runs on a free Render instance with a Neon database, and serves the React client from the same address.
 
@@ -27,16 +46,15 @@ The React client has:
 
 - Sign-up, sign-in and sign-out.
 - A home page with your organizations and your role in each, and a form to create one.
-- An organization page with its resources and services. The owner can add both, and while the organization is empty, create sample data in one click.
-- A resource page with a 7-day schedule (pick a service, click a free slot, book a guest), the list of bookings with a cancel button, and the working hours (the owner can edit them; staff can read them).
+- An organization page with its resources and services. The owner can add both, and while the organization is empty, create sample data in one click. The owner also turns online booking on or off and picks its link name; staff see the link while it is on.
+- A resource page with a 7-day schedule (pick a service, click a free slot, book a guest), the list of bookings with a cancel button and an **Online** badge on bookings customers made, and the working hours (the owner can edit them; staff can read them).
+- The public booking page (pick a service and a time, enter a name and email, pass the bot check) and the cancel page the customer's link opens.
 
 On the organization page the owner also sees the Staff card: the members, a way to remove staff, and one-time invite links (24 hours) to send to someone who should join as staff. The person opens the link, signs in and accepts or declines. See [DESIGN.md](DESIGN.md) for how the pieces fit and why.
 
-**Live app:** `https://slotdesk-wfgi.onrender.com` (the API health check is `/api/health`). It runs on a free instance that sleeps after 15 minutes without requests, so the first request can take about 30 seconds.
-
 ## Tech stack
 
-Node 24, TypeScript (strict), Express 5, React 19 with React Router, Vite, Tailwind CSS, shadcn/ui (on Base UI), PostgreSQL 17, `pg` with hand-written SQL, `node-pg-migrate`, Better Auth, Zod, `temporal-polyfill` (time zone checks), pino, Vitest, Supertest and Testing Library, Playwright, ESLint and Prettier, GitHub Actions.
+Node 24, TypeScript (strict), Express 5, React 19 with React Router, Vite, Tailwind CSS, shadcn/ui (on Base UI), PostgreSQL 17, `pg` with hand-written SQL, `node-pg-migrate`, Better Auth, Zod, `temporal-polyfill` (time zone checks), pino, Cloudflare Turnstile (the bot check on online booking), Vitest, Supertest and Testing Library, Playwright, ESLint and Prettier, GitHub Actions.
 
 ## API
 
@@ -48,7 +66,8 @@ Every route is under `/api`. IDs are strings in JSON.
 | `/api/auth/*` | anyone | Sign-up, sign-in, sign-out and session routes handled by Better Auth (for example `POST /api/auth/sign-up/email`) |
 | `POST /api/orgs` | signed in | Create an organization; you become its owner (201) |
 | `GET /api/orgs` | signed in | List your organizations and your role in each |
-| `GET /api/orgs/:orgId` | members | `{ id, name, role }` |
+| `GET /api/orgs/:orgId` | members | `{ id, name, bookingSlug, role }`. `bookingSlug` is the online booking link name, or `null` while online booking is off |
+| `PATCH /api/orgs/:orgId` | owner | Turn online booking on or change its link with `{ bookingSlug }` (3 to 40 letters, digits or hyphens, starting and ending with a letter or digit; saved in lowercase), or off with `{ "bookingSlug": null }`: 200 with `{ id, name, bookingSlug, role }`. 400 for a bad name or any other field; 409 if another organization already uses the name |
 | `GET /api/orgs/:orgId/members` | members | List members |
 | `DELETE /api/orgs/:orgId/members/:userId` | owner | Remove a staff member (204; 409 for the owner) |
 | `POST /api/orgs/:orgId/invitations` | owner | Make a one-time invite link from `{ label }` (1 to 100 characters, only for the owner's list): 201 with `{ id, label, createdAt, expiresAt, token }`. The `token` is sent only here; the link is `/invite#<token>` and works once, for 24 hours. 409 when 20 are already waiting |
@@ -69,12 +88,17 @@ Every route is under `/api`. IDs are strings in JSON.
 | `PUT /api/orgs/:orgId/resources/:resourceId/working-hours` | owner | Replace the whole week with `{ windows }`: weekday 1 is Monday; minutes since local midnight in the resource's time zone, so 540 is 09:00; windows on one day may touch but not overlap; at most 70; `[]` closes the resource (400 for a bad or overlapping window; 404 if the resource is not found) |
 | `POST /api/orgs/:orgId/sample-data` | owner | For the demo: create one resource ("Consultation room") in `{ timeZone }`, one 30-minute service and Monday to Friday 09:00 to 17:00 hours, all or nothing (201 with `{ resource, service, windows }`; 400 for a bad time zone or an unknown field; 409 if the organization already has any resource or service) |
 | `GET /api/orgs/:orgId/resources/:resourceId/availability?serviceId=&from=&to=` | members | `{ timeZone, slots: [{ startsAt, endsAt }] }` in UTC: start times every 15 minutes inside the working hours where the service fits and no confirmed booking overlaps; `from` and `to` are local dates (`YYYY-MM-DD`) in the resource's time zone, both included, at most 14 days; past start times are left out. A hint, not a promise: a slot can be taken by the time it is booked (400 for a bad query; 404 if the resource or service is not found) |
-| `POST /api/orgs/:orgId/bookings` | members | Book `{ resourceId, serviceId, startsAt, customerName, customerEmail }` for a guest customer (201 with the booking). `startsAt` is an instant with an offset or `Z`, for example `2099-01-05T09:00:00+05:30`; it is accepted only if the availability route would offer exactly that start, and the server sets the end from the service's duration. 400 for a bad body or a start that is not offered; 404 if the resource or service is not found; 409 if a confirmed booking overlaps |
-| `GET /api/orgs/:orgId/bookings?resourceId=&from=&to=` | members | The resource's bookings that start on the local dates `from` to `to` (`YYYY-MM-DD` in the resource's time zone, both included, at most 14 days), confirmed and cancelled, each with its `status`, oldest first (400 for a bad query; 404 if the resource is not found) |
+| `POST /api/orgs/:orgId/bookings` | members | Book `{ resourceId, serviceId, startsAt, customerName, customerEmail }` for a guest customer (201 with the booking). `startsAt` is an instant with an offset or `Z`, for example `2099-01-05T09:00:00+05:30`; it is accepted only if the availability route would offer exactly that start, and the server sets the end from the service's duration. An optional `Idempotency-Key` header holds a quoted UUID: sending the same key with the same details again returns the first booking (201) instead of booking twice. 400 for a bad body, a bad key or a start that is not offered; 404 if the resource or service is not found; 409 if a confirmed booking overlaps; 422 if the key was already used with other details |
+| `GET /api/orgs/:orgId/bookings?resourceId=&from=&to=` | members | The resource's bookings that start on the local dates `from` to `to` (`YYYY-MM-DD` in the resource's time zone, both included, at most 14 days), confirmed and cancelled, each with its `status` and its `source` (`staff`, or `public` for an online booking), oldest first (400 for a bad query; 404 if the resource is not found) |
 | `GET /api/orgs/:orgId/bookings/:bookingId` | members | View one booking (404 if not found) |
 | `POST /api/orgs/:orgId/bookings/:bookingId/cancel` | members | Cancel a booking (200 with the booking, `status` now `cancelled`). Cancelling it again returns the same 200. The slot is free again; there is no un-cancel (404 if not found) |
+| `GET /api/public/:slug` | anyone | The online booking page's business: `{ name, resources, services, turnstileSiteKey }`, with no members, emails or bookings. An unknown, turned-off or malformed link name gets the same 404 |
+| `GET /api/public/:slug/resources/:resourceId/availability?serviceId=&from=&to=` | anyone | Like the members' availability route, but only start times in the next 30 days (400 for a bad query; 404 as above, or if the resource or service is not found) |
+| `POST /api/public/:slug/bookings` | anyone | Book as a customer: the staff booking fields plus `turnstileToken` (from the bot check) and `manageToken` (the cancel link's secret, 43 base64url characters, made by the page). The optional `Idempotency-Key` works as for staff. 201 with `{ startsAt, endsAt, serviceName, resourceName, timeZone }`, never the booking's ID, the customer's details or the secret. 400 for a bad body, a start that is not offered or a failed bot check; 404 as above; 409 if a confirmed booking overlaps; 422 if the key was already used with other details; 429 `{ "error": "Daily limit reached" }` when the room has had 20 online bookings in the last 24 hours; 503 if online booking is not set up or the bot check cannot be reached (with `Retry-After: 30`) |
+| `POST /api/manage/lookup` | anyone with the link | `{ token }` (the secret after `#` in `/manage#<secret>`) → `{ businessName, serviceName, resourceName, startsAt, endsAt, timeZone, status, cancelBefore }`, with no customer details or IDs. `cancelBefore` is 24 hours before the start. A malformed or unknown secret, a staff booking and a booking that has started all get the same 404 |
+| `POST /api/manage/cancel` | anyone with the link | `{ token }` → cancel while more than 24 hours are left: 200 with the same fields, `status` now `cancelled`. Cancelling it again returns the same 200. 409 `{ "error": "Too late to cancel online" }` inside the 24 hours, and the booking stays; 404 as for lookup |
 
-A person who is not a member of an organization gets 404, the same answer as for an organization that does not exist. Requests that change data under `/api/orgs` must send an `Origin` header that matches `BETTER_AUTH_URL`. Each client address may make 100 requests that change data and 600 requests of any kind to `/api/orgs` in 15 minutes; beyond that the answer is 429 with a `Retry-After` header. `WRITE_RATE_LIMIT` and `REQUEST_RATE_LIMIT` change the two numbers.
+A person who is not a member of an organization gets 404, the same answer as for an organization that does not exist. Requests that change data under `/api/orgs`, `/api/invitations`, `/api/public` and `/api/manage` must send an `Origin` header that matches `BETTER_AUTH_URL` (403 otherwise). Each client address may make 100 requests that change data and 600 requests of any kind to `/api/orgs` and `/api/invitations` together in 15 minutes. On `/api/public` and `/api/manage`, each address has its own count of 300 requests in 15 minutes, and at most 5 online bookings an hour. Beyond a limit the answer is 429 with a `Retry-After` header. `WRITE_RATE_LIMIT`, `REQUEST_RATE_LIMIT`, `PUBLIC_REQUEST_RATE_LIMIT`, `PUBLIC_BOOKING_RATE_LIMIT` and `PUBLIC_DAILY_BOOKING_CAP` change the numbers.
 
 ## Run it locally
 
@@ -185,7 +209,7 @@ npm run test:db
 - `npm test` runs the unit tests and needs no database. In `client`, they are Testing Library tests against a fake API.
 - `npm run test:db` runs the database tests against `slotdesk_test`. It deletes and re-creates the tables in that database on every run and refuses to run against any database whose name does not end in `_test`. The booking race tests (30 database connections, and 10 simultaneous HTTP requests) are part of it. Some tests kill database connections on purpose, so error lines in its output (for example `Idle database client error`) are expected; what matters is the final summary.
 
-The browser smoke test in `e2e` runs the built client and server against a real database in Chromium: it signs up, adds sample data and books a slot, books online as a signed-out customer and sees it in the staff list, and checks that the sign-in page looks the same in light and dark mode. To run it, build `client` and `server`, run `npm run migrate:up` in `server`, and set `BETTER_AUTH_URL=http://localhost:3000` and Cloudflare's test keys `TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA` in `server\.env`. Then, from the `e2e` folder:
+The browser smoke test in `e2e` runs the built client and server against a real database in Chromium: it signs up, adds sample data and books a slot, books online as a signed-out customer, cancels with the cancel link and sees the booking in the staff list, and checks that the sign-in page looks the same in light and dark mode. To run it, build `client` and `server`, run `npm run migrate:up` in `server`, and set `BETTER_AUTH_URL=http://localhost:3000` and Cloudflare's test keys `TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA` in `server\.env`. Then, from the `e2e` folder:
 
 ```powershell
 npm ci
@@ -236,7 +260,7 @@ server/
     config.ts              environment settings checked with Zod
     db.ts                  the PostgreSQL connection pool
     middleware/            origin, session, membership and role checks; errors
-    routes/                health, organizations, members, invitations, resources, services, working hours, availability, bookings
+    routes/                health, organizations, members, invitations, resources, services, working hours, availability, bookings, online booking, cancel link
     data/                  the SQL (one file per kind of data)
   migrations/              SQL migration files
   scripts/audit-check.ts   the CI dependency audit, with exceptions in audit-exceptions.json
