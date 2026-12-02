@@ -21,6 +21,37 @@ import { cn } from '@/lib/utils';
 export const focusStyle =
   'focus-visible:outline-primary focus-visible:outline-2 focus-visible:outline-offset-2';
 
+// Hidden until a keyboard user reaches it. It moves focus in a click handler,
+// not through the address: a #main would wipe the token that the Manage and
+// Invite pages keep in the hash.
+export function SkipLink({
+  to,
+  className,
+  children,
+}: {
+  to: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <a
+      href={`#${to}`}
+      onClick={(event) => {
+        event.preventDefault();
+        document.getElementById(to)?.focus();
+      }}
+      className={cn(
+        'sr-only focus:not-sr-only',
+        'bg-card text-primary rounded-lg text-sm font-medium focus:px-3 focus:py-2',
+        focusStyle,
+        className,
+      )}
+    >
+      {children}
+    </a>
+  );
+}
+
 type TextFieldProps = ComponentProps<'input'> & {
   label: string;
   hint?: string;
@@ -181,6 +212,9 @@ export function Modal({
   // Opened without a trigger, so focus goes back to what had it before. The
   // cast is because activeElement is typed as a plain Element.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  // Removed while still open means the action worked and the page moves the
+  // focus itself, usually to a note. Returning false keeps Base UI from
+  // pulling it back to an opener that is about to disappear.
 
   return (
     <Dialog
@@ -190,7 +224,7 @@ export function Modal({
     >
       <DialogContent
         showCloseButton={false}
-        finalFocus={() => opener}
+        finalFocus={() => (open ? false : opener)}
         className="block"
       >
         <DialogTitle className="text-lg leading-snug font-semibold">
@@ -330,16 +364,24 @@ export function FormMessage({
 export function Section({
   title,
   action,
+  anchor,
   children,
 }: {
   title: string;
   action?: ReactNode;
+  // An id for a skip link, which also makes the section take focus.
+  anchor?: string;
   children: ReactNode;
 }) {
   const id = useId();
 
   return (
-    <section aria-labelledby={id} className="border-border mt-10 border-t pt-8">
+    <section
+      id={anchor}
+      tabIndex={anchor ? -1 : undefined}
+      aria-labelledby={id}
+      className="border-border mt-10 border-t pt-8 outline-none"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id={id} className="text-xl font-semibold">
           {title}

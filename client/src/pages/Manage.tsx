@@ -169,6 +169,7 @@ function ManagedBooking({
           {justCancelled ? (
             <FormMessage
               result={{ notice: 'Booking cancelled. The time is free again.' }}
+              focus
             />
           ) : booking.status === 'cancelled' ? (
             <p className="mt-4">This booking is cancelled.</p>
