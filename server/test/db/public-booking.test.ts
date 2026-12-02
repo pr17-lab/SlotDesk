@@ -39,6 +39,9 @@ import { logger } from '../../src/logger.js';
 const TRUSTED_ORIGIN = 'http://localhost:3000';
 // 15+ characters, the minimum set in src/auth.ts. Never printed.
 const PASSWORD = 'public-book-pw-15ch';
+// The contact details every test business has, so its page may be on.
+const PHONE = '+91 98765 43210';
+const EMAIL = 'hello@clinic.example';
 const UNKNOWN = '999999';
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -125,6 +128,8 @@ async function createService(cookie: string, orgId: string): Promise<string> {
 async function setLink(cookie: string, orgId: string, slug: string | null) {
   const res = await asOwner(cookie, 'patch', `/api/orgs/${orgId}`, {
     bookingSlug: slug,
+    contactPhone: PHONE,
+    contactEmail: EMAIL,
   });
   expect(res.status).toBe(200);
 }
@@ -219,6 +224,8 @@ describe('GET /api/public/:slug', () => {
       ],
       services: [{ id: serviceA, name: 'Half hour', durationMinutes: 30 }],
       turnstileSiteKey: '1x00000000000000000000AA',
+      contactPhone: PHONE,
+      contactEmail: EMAIL,
     });
   });
 
@@ -368,6 +375,8 @@ describe('booking', () => {
       serviceName: 'Half hour',
       resourceName: 'Room one',
       timeZone: 'UTC',
+      contactPhone: PHONE,
+      contactEmail: EMAIL,
     });
   });
 

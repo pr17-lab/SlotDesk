@@ -199,7 +199,7 @@ export function Team({
             onFocus={(event) => event.target.select()}
           />
           <p className="text-muted-foreground text-sm">
-            Send this link to them yourself. It works once, for 24 hours. You
+            Send this link to them yourself. It works once, for 7 days. You
             won&apos;t see it again.
           </p>
           {warning && (

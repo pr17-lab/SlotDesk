@@ -301,11 +301,17 @@ it('turns on the booking page from the checklist, with an address made from the 
   );
   const address = within(list).getByLabelText('Booking page address');
   expect((address as HTMLInputElement).value).toBe('northside-clinic');
+  await user.type(
+    within(list).getByLabelText('Phone number'),
+    '+91 98765 43210',
+  );
   await user.click(within(list).getByRole('button', { name: 'Turn on' }));
 
   expect(await within(list).findByText('Booking page turned on')).toBeTruthy();
   expect(api.callsTo('PATCH', '/api/orgs/o1')[0]!.body).toEqual({
     bookingSlug: 'northside-clinic',
+    contactPhone: '+91 98765 43210',
+    contactEmail: null,
   });
 });
 
@@ -836,10 +842,13 @@ it('offers an owner with the page off an address made from the name, in a neutra
   expect(frame.className).not.toContain('bg-primary');
   expect(frame.className).not.toContain('bg-accent');
 
+  await user.type(box.getByLabelText('Phone number'), '+91 98765 43210');
   await user.click(box.getByRole('button', { name: 'Turn on' }));
   expect(await box.findByText('Booking page turned on')).toBeTruthy();
   expect(api.callsTo('PATCH', '/api/orgs/o1')[0]!.body).toEqual({
     bookingSlug: 'northside-clinic',
+    contactPhone: '+91 98765 43210',
+    contactEmail: null,
   });
 });
 
@@ -850,6 +859,7 @@ it('says when an address is taken', async () => {
   open();
 
   const box = await screen.findByRole('region', { name: 'Booking page' });
+  await user.type(within(box).getByLabelText('Phone number'), '9876543210');
   await user.click(within(box).getByRole('button', { name: 'Turn on' }));
 
   expect((await within(box).findByRole('alert')).textContent).toBe(
@@ -907,6 +917,175 @@ it('shows staff nothing about the booking page while it is off', async () => {
 
   await screen.findByRole('link', { name: 'Room 1' });
   noSection('Booking page');
+});
+
+// ---- Contact details ----
+
+it('asks for a phone and an optional email when turning the page on, and sends them with the address', async () => {
+  const api = fakeApi({
+    ...setUp,
+    orgs: [{ ...owner, contactPhone: '9876543210' }],
+  });
+  const user = userEvent.setup();
+  open();
+
+  const box = within(
+    await screen.findByRole('region', { name: 'Booking page' }),
+  );
+  expect(box.getByText('Shown to your customers')).toBeTruthy();
+  const phone = box.getByLabelText('Phone number') as HTMLInputElement;
+  expect(phone.required).toBe(true);
+  // What is already saved is filled in.
+  expect(phone.value).toBe('9876543210');
+  const email = box.getByLabelText('Email (optional)') as HTMLInputElement;
+  expect(email.required).toBe(false);
+
+  await user.clear(phone);
+  await user.type(phone, '  +91 91234 56789 ');
+  await user.type(email, 'hello@northside.example');
+  await user.click(box.getByRole('button', { name: 'Turn on' }));
+
+  expect(await box.findByText('Booking page turned on')).toBeTruthy();
+  expect(api.callsTo('PATCH', '/api/orgs/o1')[0]!.body).toEqual({
+    bookingSlug: 'northside-clinic',
+    contactPhone: '+91 91234 56789',
+    contactEmail: 'hello@northside.example',
+  });
+});
+
+it('does not send the request without a phone', async () => {
+  const api = fakeApi(setUp);
+  const user = userEvent.setup();
+  open();
+
+  const box = await screen.findByRole('region', { name: 'Booking page' });
+  await user.click(within(box).getByRole('button', { name: 'Turn on' }));
+
+  expect(api.callsTo('PATCH', '/api/orgs/o1')).toEqual([]);
+});
+
+it("shows the server's message about the phone", async () => {
+  const api = fakeApi(setUp);
+  api.failNext('PATCH', '/api/orgs/o1', 400, {
+    error: 'Bad Request',
+    details: [{ path: 'contactPhone', message: 'Use at least 7 digits' }],
+  });
+  const user = userEvent.setup();
+  open();
+
+  const box = await screen.findByRole('region', { name: 'Booking page' });
+  await user.type(within(box).getByLabelText('Phone number'), '555');
+  await user.click(within(box).getByRole('button', { name: 'Turn on' }));
+
+  expect((await within(box).findByRole('alert')).textContent).toBe(
+    'Use at least 7 digits',
+  );
+});
+
+it('shows the contact details while the page is on, and lets the owner edit them in place', async () => {
+  const api = fakeApi({
+    ...setUp,
+    orgs: [
+      {
+        ...owner,
+        bookingSlug: 'northside',
+        contactPhone: '+91 98765 43210',
+        contactEmail: 'hello@northside.example',
+      },
+    ],
+  });
+  const user = userEvent.setup();
+  open();
+
+  const page = within(
+    await screen.findByRole('region', { name: 'Booking page' }),
+  );
+  expect(page.getByText('Phone: +91 98765 43210')).toBeTruthy();
+  expect(page.getByText('Email: hello@northside.example')).toBeTruthy();
+
+  await user.click(page.getByRole('button', { name: 'Edit contact details' }));
+  const phone = page.getByLabelText('Phone number') as HTMLInputElement;
+  expect(phone.value).toBe('+91 98765 43210');
+  await user.clear(phone);
+  await user.type(phone, '9123456789');
+  await user.clear(page.getByLabelText('Email (optional)'));
+  await user.click(page.getByRole('button', { name: 'Save contact details' }));
+
+  expect(await page.findByText('Contact details saved')).toBeTruthy();
+  // Only the contact details go; the page stays on.
+  expect(api.callsTo('PATCH', '/api/orgs/o1')[0]!.body).toEqual({
+    contactPhone: '9123456789',
+    contactEmail: null,
+  });
+  await waitFor(() => expect(page.getByText('Phone: 9123456789')).toBeTruthy());
+  expect(page.queryByText(/^Email:/)).toBeNull();
+  // The form closed with the save.
+  expect(page.queryByLabelText('Phone number')).toBeNull();
+});
+
+it('does not send a blank phone while the page is on', async () => {
+  const api = fakeApi({
+    ...setUp,
+    orgs: [{ ...owner, bookingSlug: 'northside', contactPhone: '9876543210' }],
+  });
+  const user = userEvent.setup();
+  open();
+
+  const page = within(
+    await screen.findByRole('region', { name: 'Booking page' }),
+  );
+  await user.click(page.getByRole('button', { name: 'Edit contact details' }));
+  await user.clear(page.getByLabelText('Phone number'));
+  await user.click(page.getByRole('button', { name: 'Save contact details' }));
+
+  expect(api.callsTo('PATCH', '/api/orgs/o1')).toEqual([]);
+});
+
+it('asks the owner of a page that is on without a phone to add one', async () => {
+  const api = fakeApi({
+    ...setUp,
+    orgs: [{ ...owner, bookingSlug: 'northside' }],
+  });
+  const user = userEvent.setup();
+  open();
+
+  const page = within(
+    await screen.findByRole('region', { name: 'Booking page' }),
+  );
+  expect(page.getByText(/^No phone number yet/)).toBeTruthy();
+  await user.click(page.getByRole('button', { name: 'Add a phone number' }));
+  await user.type(page.getByLabelText('Phone number'), '9876543210');
+  await user.click(page.getByRole('button', { name: 'Save contact details' }));
+
+  expect(await page.findByText('Contact details saved')).toBeTruthy();
+  expect(api.callsTo('PATCH', '/api/orgs/o1')[0]!.body).toEqual({
+    contactPhone: '9876543210',
+    contactEmail: null,
+  });
+});
+
+it('shows staff the contact details but no way to change them', async () => {
+  fakeApi({
+    ...setUp,
+    orgs: [
+      {
+        ...staff,
+        bookingSlug: 'northside',
+        contactPhone: '9876543210',
+        contactEmail: null,
+      },
+    ],
+  });
+  open();
+
+  const page = within(
+    await screen.findByRole('region', { name: 'Booking page' }),
+  );
+  expect(page.getByText('Phone: 9876543210')).toBeTruthy();
+  expect(
+    page.queryByRole('button', { name: 'Edit contact details' }),
+  ).toBeNull();
+  expect(page.queryByRole('button', { name: 'Add a phone number' })).toBeNull();
 });
 
 // ---- One solid button ----

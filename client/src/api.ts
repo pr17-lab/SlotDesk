@@ -82,6 +82,9 @@ export type Org = {
   role: 'owner' | 'staff';
   // The public booking page's link name; null while the page is off.
   bookingSlug: string | null;
+  // What customers are shown to reach the business; null when not given.
+  contactPhone: string | null;
+  contactEmail: string | null;
 };
 export type Member = {
   userId: string;
