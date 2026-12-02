@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Form, Link, useNavigation, useRouteLoaderData } from 'react-router';
 import { Button } from '@/components/ui/button';
 import type { Session } from './session';
-import { focusStyle, LogoMark } from './ui';
+import { focusStyle, LogoMark, SkipLink } from './ui';
 
 export function Page({
   children,
@@ -19,6 +19,12 @@ export function Page({
 
   return (
     <div className="bg-background text-foreground min-h-screen font-sans">
+      <SkipLink
+        to="main"
+        className="focus:fixed focus:top-3 focus:left-3 focus:z-40"
+      >
+        Skip to main content
+      </SkipLink>
       {loading && (
         <div
           role="progressbar"
@@ -52,7 +58,11 @@ export function Page({
           )}
         </div>
       </header>
-      <main className={`mx-auto ${width} px-4 py-8 sm:px-6 sm:py-12`}>
+      <main
+        id="main"
+        tabIndex={-1}
+        className={`mx-auto ${width} px-4 py-8 outline-none sm:px-6 sm:py-12`}
+      >
         {children}
       </main>
     </div>

@@ -102,6 +102,21 @@ it('cancels after the customer confirms', async () => {
   });
 });
 
+it('makes the cancelled note focusable, as the place focus lands', async () => {
+  open();
+
+  await userEvent.click(
+    (await card()).getByRole('button', { name: 'Cancel booking' }),
+  );
+  await userEvent.click(
+    dialog().getByRole('button', { name: 'Cancel booking' }),
+  );
+
+  const note = await (await card()).findByRole('status');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(note.getAttribute('tabindex')).toBe('-1');
+});
+
 it('sends nothing when the customer keeps the booking', async () => {
   const api = open();
 

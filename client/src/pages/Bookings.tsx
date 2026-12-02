@@ -24,7 +24,7 @@ export function Bookings({
     fetcher.data && 'notice' in fetcher.data ? fetcher.data.notice : undefined;
 
   return (
-    <Section title="All bookings this week">
+    <Section title="All bookings this week" anchor="bookings">
       <FormMessage result={{ notice }} focus />
       {bookings.length === 0 ? (
         <p className="text-muted-foreground mt-4">

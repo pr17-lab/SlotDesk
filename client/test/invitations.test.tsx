@@ -294,6 +294,25 @@ it('asks before removing a staff member', async () => {
   ).toBeNull();
 });
 
+it('says who was removed, in a note that can take focus', async () => {
+  fakeApi({ orgs: [owner], members: [...members] });
+  const user = userEvent.setup();
+  open('/orgs/o1');
+
+  await user.click(await screen.findByRole('button', { name: 'Remove Bob' }));
+  await user.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: 'Remove',
+    }),
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  const team = within(screen.getByRole('region', { name: 'Team' }));
+  const note = await team.findByRole('status');
+  expect(note.textContent).toBe('Bob was removed');
+  expect(note.getAttribute('tabindex')).toBe('-1');
+});
+
 // ---- The invited person ----
 
 function inviteFrom(org: { id: string; name: string }) {
