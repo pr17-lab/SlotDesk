@@ -19,6 +19,7 @@ function serve(status: number, body: unknown) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -222,4 +223,66 @@ it('makes Sign out a text control, not a solid button', async () => {
 
   const button = await screen.findByRole('button', { name: 'Sign out' });
   expect(button.className).not.toContain('bg-primary');
+});
+
+// ---- The example business (was "Create sample data" on the business page) ----
+
+const realResolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
+
+function browserZoneIs(timeZone: string) {
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(
+    function (this: Intl.DateTimeFormat) {
+      return { ...realResolvedOptions.call(this), timeZone };
+    },
+  );
+}
+
+it('creates an example business with sample data and opens its room', async () => {
+  browserZoneIs('Asia/Calcutta');
+  const api = fakeApi();
+  openHome();
+
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Create an example business' }),
+  );
+
+  expect(
+    await screen.findByRole('heading', { name: 'Sample room' }),
+  ).toBeTruthy();
+  expect(api.callsTo('POST', '/api/orgs')[0]!.body).toEqual({
+    name: 'Example Clinic',
+  });
+  const samples = api.callsTo('POST', '/api/orgs/new1/sample-data');
+  expect(samples).toHaveLength(1);
+  expect(samples[0]!.body).toEqual({ timeZone: 'Asia/Kolkata' });
+});
+
+it('offers the example business only while there are no businesses', async () => {
+  fakeApi({ orgs: [{ id: 'o1', name: 'Northside Clinic', role: 'owner' }] });
+  openHome();
+
+  await screen.findByRole('link', { name: 'Northside Clinic' });
+  expect(
+    screen.queryByRole('button', { name: 'Create an example business' }),
+  ).toBeNull();
+});
+
+it('keeps the empty example business and says so when its sample data fails', async () => {
+  browserZoneIs('Asia/Calcutta');
+  const api = fakeApi();
+  api.failNext('POST', '/api/orgs/new1/sample-data', 500, {});
+  openHome();
+
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Create an example business' }),
+  );
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Example Clinic was created, but adding its sample room and service failed. Open it from the list and add them yourself.',
+  );
+  expect(
+    await screen.findByRole('link', { name: 'Example Clinic' }),
+  ).toBeTruthy();
+  // Nothing is retried on its own.
+  expect(api.callsTo('POST', '/api/orgs/new1/sample-data')).toHaveLength(1);
 });

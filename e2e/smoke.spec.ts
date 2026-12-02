@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
-test('staff can sign up, add sample data and book a slot', async ({ page }) => {
-  await signUpWithOrganization(page);
-  await createSampleData(page);
+test('staff can sign up, create an example business and book a slot', async ({
+  page,
+}) => {
+  await signUpWithExampleBusiness(page);
 
   // The first free slot shown, so the test works on any day and at any hour.
   await page
@@ -25,19 +26,22 @@ test('a customer can book online, cancel with the link, and staff see it', async
   page,
   browser,
 }) => {
-  await signUpWithOrganization(page);
+  await signUpWithExampleBusiness(page);
+
+  // Back on the business page, turn the booking page on. The example
+  // business is already set up, so the page offers it in its Booking page box.
+  await page.getByRole('link', { name: 'Example Clinic' }).click();
   const link = `smoke-${Date.now()}`;
-  await page.getByLabel('Link name').fill(link);
-  await page.getByRole('button', { name: 'Turn on online booking' }).click();
-  await expect(page.getByText('Online booking is on')).toBeVisible();
-  await createSampleData(page);
+  await page.getByLabel('Booking page address').fill(link);
+  await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+  await expect(page.getByText('Booking page turned on')).toBeVisible();
 
   // A customer, signed out, in a separate browser window.
   const customer = await browser.newContext();
   const shop = await customer.newPage();
   await shop.goto(`/book/${link}`);
   await expect(
-    shop.getByRole('heading', { name: 'Smoke Clinic' }),
+    shop.getByRole('heading', { name: 'Example Clinic' }),
   ).toBeVisible();
   // A week ahead, so the booking is more than 24 hours away and gets a
   // cancel link.
@@ -75,8 +79,10 @@ test('a customer can book online, cancel with the link, and staff see it', async
   ).toBeVisible();
   await customer.close();
 
-  // Staff see the booking, made online and now cancelled.
+  // Staff see the booking, made online and now cancelled. The business has
+  // one room, so its page offers Open schedule.
   await page.reload();
+  await page.getByRole('link', { name: 'Open schedule' }).click();
   await page.getByRole('link', { name: 'Next 7 days' }).click();
   const row = page.getByRole('listitem').filter({ hasText: 'pat@example.com' });
   await expect(row.getByText('Online', { exact: true })).toBeVisible();
@@ -98,9 +104,10 @@ test('dark mode looks the same as light mode', async ({ page }) => {
   expect(dark).toEqual(light);
 });
 
-// A new account each run, so the test never depends on old data. Ends on the
-// new organization's page.
-async function signUpWithOrganization(page: Page) {
+// A new account each run, so the test never depends on old data. "Create an
+// example business" makes a business with a room, a service and weekday hours
+// and ends on that room's schedule.
+async function signUpWithExampleBusiness(page: Page) {
   const email = `smoke-${Date.now()}@example.com`;
 
   await page.goto('/sign-up');
@@ -109,20 +116,12 @@ async function signUpWithOrganization(page: Page) {
   await page.getByLabel('Password').fill('a long smoke test password');
   await page.getByRole('button', { name: 'Create account' }).click();
 
-  // Sign-up has a Name field too, so wait for the home page before typing.
   await expect(
     page.getByRole('heading', { name: 'Your organizations' }),
   ).toBeVisible();
-  await page.getByLabel('Name').fill('Smoke Clinic');
-  await page.getByRole('button', { name: 'Create organization' }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Smoke Clinic' }),
-  ).toBeVisible();
-}
-
-// Sample data opens the new room's schedule.
-async function createSampleData(page: Page) {
-  await page.getByRole('button', { name: 'Create sample data' }).click();
+  await page
+    .getByRole('button', { name: 'Create an example business' })
+    .click();
   await expect(
     page.getByRole('heading', { name: 'Consultation room' }),
   ).toBeVisible();
