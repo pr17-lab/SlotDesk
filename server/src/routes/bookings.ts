@@ -32,8 +32,8 @@ const startsAtSchema = z.iso
 
 // Trim first, then check: z.email().trim() would check the format before
 // trimming and refuse " guest@example.com ". 254 is the longest address
-// email allows.
-const customerEmailSchema = z.string().trim().pipe(z.email().max(254));
+// email allows. A business's contact email is checked the same way.
+export const customerEmailSchema = z.string().trim().pipe(z.email().max(254));
 
 // Strict, so a misspelt key is a 400. The organization never comes from the
 // body. The public page takes the same fields.

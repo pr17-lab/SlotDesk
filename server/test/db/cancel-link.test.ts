@@ -37,6 +37,9 @@ import {
 const TRUSTED_ORIGIN = 'http://localhost:3000';
 // 15+ characters, the minimum set in src/auth.ts. Never printed.
 const PASSWORD = 'cancel-link-pw-15ch';
+// The contact details every test business has, so its page may be on.
+const PHONE = '+91 98765 43210';
+const EMAIL = 'hello@clinic.example';
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
@@ -159,6 +162,8 @@ const soonAnswer = (status: 'confirmed' | 'cancelled') => ({
   timeZone: 'UTC',
   status,
   cancelBefore: plus(SOON, -DAY),
+  contactPhone: PHONE,
+  contactEmail: EMAIL,
 });
 
 const TOO_LATE = { error: 'Too late to cancel online' };
@@ -203,6 +208,8 @@ beforeAll(async () => {
   serviceId = service.body.id as string;
   const link = await asOwner('patch', `/api/orgs/${orgId}`, {
     bookingSlug: 'cancel-clinic',
+    contactPhone: PHONE,
+    contactEmail: EMAIL,
   });
   expect(link.status).toBe(200);
 });
@@ -244,6 +251,8 @@ describe('booking online with a cancel secret', () => {
     const res = await bookOnline(validBody({ manageToken: secret }));
     expect(res.status).toBe(201);
     expect(Object.keys(res.body).sort()).toEqual([
+      'contactEmail',
+      'contactPhone',
       'endsAt',
       'resourceName',
       'serviceName',

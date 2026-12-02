@@ -44,7 +44,7 @@ export async function createInvitation(
     const token = randomBytes(32).toString('base64url');
     const row = await client.query<Invitation>(
       `INSERT INTO invitations (org_id, label, token_hash, expires_at)
-       VALUES ($1, $2, $3, now() + interval '24 hours')
+       VALUES ($1, $2, $3, now() + interval '7 days')
        RETURNING id, label, created_at AS "createdAt", expires_at AS "expiresAt"`,
       [orgId, label, hashToken(token)],
     );

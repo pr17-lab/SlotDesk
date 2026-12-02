@@ -31,10 +31,38 @@ export function suggestAddress(name: string) {
   return address.length >= 3 ? address : '';
 }
 
+// What customers see to reach the business. The phone is required: a page
+// that is on needs one, and the server refuses to turn it on without.
+function ContactFields({ org }: { org: Org }) {
+  return (
+    <>
+      <p className="font-medium">Shown to your customers</p>
+      <TextField
+        label="Phone number"
+        name="contactPhone"
+        type="tel"
+        defaultValue={org.contactPhone ?? ''}
+        required
+        maxLength={20}
+        hint="Customers call this number to change or cancel a booking."
+      />
+      <TextField
+        label="Email (optional)"
+        name="contactEmail"
+        type="email"
+        defaultValue={org.contactEmail ?? ''}
+        maxLength={254}
+      />
+    </>
+  );
+}
+
 // The field for the booking page's address, to turn the page on or to change
-// the address. Without `onClose` there is no Cancel button.
+// the address. Turning on also asks for the phone and email customers see.
+// Without `onClose` there is no Cancel button.
 export function BookingAddressForm({
   fetcher,
+  org,
   intent,
   defaultAddress,
   submitLabel,
@@ -42,6 +70,7 @@ export function BookingAddressForm({
   onClose,
 }: {
   fetcher: OrgFetcher;
+  org: Org;
   intent: 'booking-on' | 'booking-address';
   defaultAddress: string;
   submitLabel: string;
@@ -59,6 +88,7 @@ export function BookingAddressForm({
         maxLength={40}
         hint={hint}
       />
+      {intent === 'booking-on' && <ContactFields org={org} />}
       <InlineFormButtons
         submitLabel={submitLabel}
         saving={fetcher.state !== 'idle'}
@@ -71,7 +101,15 @@ export function BookingAddressForm({
 
 // "Edit address" opens the form under the buttons. The page gives this a new
 // key when the address changes, so a saved address closes it.
-function EditAddress({ slug, fetcher }: { slug: string; fetcher: OrgFetcher }) {
+function EditAddress({
+  org,
+  slug,
+  fetcher,
+}: {
+  org: Org;
+  slug: string;
+  fetcher: OrgFetcher;
+}) {
   const edit = useInlineForm();
   if (!edit.isOpen) {
     return (
@@ -84,12 +122,65 @@ function EditAddress({ slug, fetcher }: { slug: string; fetcher: OrgFetcher }) {
     <div className={`${inlineFormStyle} w-full`}>
       <BookingAddressForm
         fetcher={fetcher}
+        org={org}
         intent="booking-address"
         defaultAddress={slug}
         submitLabel="Save address"
         hint="3 to 40 letters, digits or hyphens. Changing it breaks links you have shared."
         onClose={edit.close}
       />
+    </div>
+  );
+}
+
+// What customers are shown, while the page is on. The owner's "Edit contact
+// details" swaps the text for the form. The page gives this a new key when the
+// details change, so saving closes the form. A page that was turned on before
+// phones existed has no phone: the owner is asked for one.
+function ContactDetails({
+  org,
+  isOwner,
+  fetcher,
+}: {
+  org: Org;
+  isOwner: boolean;
+  fetcher: OrgFetcher;
+}) {
+  const edit = useInlineForm();
+  if (edit.isOpen) {
+    return (
+      <div className={inlineFormStyle}>
+        <fetcher.Form method="post" className="space-y-4">
+          <input type="hidden" name="intent" value="contact-details" />
+          <ContactFields org={org} />
+          <InlineFormButtons
+            submitLabel="Save contact details"
+            saving={fetcher.state !== 'idle'}
+            saved={Boolean(fetcher.data && 'notice' in fetcher.data)}
+            onClose={edit.close}
+          />
+        </fetcher.Form>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-muted-foreground text-sm">Shown to your customers</p>
+      {org.contactPhone ? (
+        <p>{`Phone: ${org.contactPhone}`}</p>
+      ) : (
+        <p>
+          {isOwner
+            ? 'No phone number yet. Customers are told this business has not added one.'
+            : 'No phone number yet.'}
+        </p>
+      )}
+      {org.contactEmail && <p>{`Email: ${org.contactEmail}`}</p>}
+      {isOwner && (
+        <SecondaryButton type="button" onClick={edit.open}>
+          {org.contactPhone ? 'Edit contact details' : 'Add a phone number'}
+        </SecondaryButton>
+      )}
     </div>
   );
 }
@@ -117,6 +208,12 @@ export function BookingPage({ org, isOwner }: { org: Org; isOwner: boolean }) {
               </mark>
             </p>
           </div>
+          <ContactDetails
+            key={`${org.contactPhone}|${org.contactEmail}`}
+            org={org}
+            isOwner={isOwner}
+            fetcher={fetcher}
+          />
           <div className="flex flex-wrap gap-3">
             <CopyButton text={address + slug} />
             <SecondaryLink
@@ -128,7 +225,12 @@ export function BookingPage({ org, isOwner }: { org: Org; isOwner: boolean }) {
             </SecondaryLink>
             {isOwner && (
               <>
-                <EditAddress key={slug} slug={slug} fetcher={fetcher} />
+                <EditAddress
+                  key={slug}
+                  org={org}
+                  slug={slug}
+                  fetcher={fetcher}
+                />
                 <fetcher.Form method="post">
                   <input type="hidden" name="intent" value="booking-off" />
                   <SecondaryButton
@@ -147,6 +249,7 @@ export function BookingPage({ org, isOwner }: { org: Org; isOwner: boolean }) {
           <p>Your booking page is off. Customers can&apos;t book online.</p>
           <BookingAddressForm
             fetcher={fetcher}
+            org={org}
             intent="booking-on"
             defaultAddress={suggestAddress(org.name)}
             submitLabel="Turn on"

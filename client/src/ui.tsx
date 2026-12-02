@@ -408,3 +408,38 @@ export function useResetOnSuccess(
     if (data?.notice) form.current?.reset();
   }, [data, form]);
 }
+
+// How to reach the business, on every customer page that says to contact it.
+// A business whose page was on before phones existed has none; the customer
+// is told so instead of being left with nothing.
+export function ContactLines({
+  phone,
+  email,
+}: {
+  phone: string | null;
+  email: string | null;
+}) {
+  const link = `text-primary underline underline-offset-4 ${focusStyle}`;
+  return (
+    <div className="space-y-1">
+      {phone ? (
+        <p>
+          {'Phone: '}
+          <a href={`tel:${phone.replace(/[^\d+]/g, '')}`} className={link}>
+            {phone}
+          </a>
+        </p>
+      ) : (
+        <p>This business hasn&apos;t added a phone number yet.</p>
+      )}
+      {email && (
+        <p>
+          {'Email: '}
+          <a href={`mailto:${email}`} className={link}>
+            {email}
+          </a>
+        </p>
+      )}
+    </div>
+  );
+}

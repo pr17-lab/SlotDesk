@@ -95,7 +95,7 @@ it('opens an invite row on demand, shows the link once with the secret after #, 
   expect((field as HTMLInputElement).readOnly).toBe(true);
   expect(
     team.getByText(
-      "Send this link to them yourself. It works once, for 24 hours. You won't see it again.",
+      "Send this link to them yourself. It works once, for 7 days. You won't see it again.",
     ),
   ).toBeTruthy();
   expect(api.callsTo('POST', '/api/orgs/o1/invitations')[0]!.body).toEqual({

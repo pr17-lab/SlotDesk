@@ -21,6 +21,8 @@ import {
 const TRUSTED_ORIGIN = 'http://localhost:3000';
 // 15+ characters, the minimum set in src/auth.ts. Never printed.
 const PASSWORD = 'booking-link-pw-15ch';
+// A page can only be on when its business has a phone.
+const PHONE = '+91 98765 43210';
 
 const { app, pool } = await loadAppOnTestDatabase();
 const { createClient } = requireTestDatabase();
@@ -77,6 +79,10 @@ beforeAll(async () => {
     "INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'staff')",
     [orgA, bob.id],
   );
+  await client.query(
+    'UPDATE organizations SET contact_phone = $1 WHERE id = ANY($2)',
+    [PHONE, [orgA, orgB]],
+  );
 });
 
 afterAll(async () => {
@@ -96,6 +102,8 @@ describe('setting the link', () => {
       name: 'Sunrise Physio',
       role: 'owner',
       bookingSlug: 'sunrise-physio',
+      contactPhone: PHONE,
+      contactEmail: null,
     });
     expect(await storedSlug(orgA)).toBe('sunrise-physio');
   });
@@ -120,6 +128,8 @@ describe('setting the link', () => {
       name: 'Sunrise Physio',
       role: 'staff',
       bookingSlug: 'sunrise-physio',
+      contactPhone: PHONE,
+      contactEmail: null,
     });
   });
 
@@ -203,7 +213,7 @@ describe('400: validation', () => {
     ['a space inside', { bookingSlug: 'sun rise' }, 'bookingSlug'],
     ['a slash', { bookingSlug: 'a/b/c' }, 'bookingSlug'],
     ['a number', { bookingSlug: 123 }, 'bookingSlug'],
-    ['a missing key', {}, 'bookingSlug'],
+    ['nothing to change', {}, ''],
     ['an unknown key', { bookingSlug: 'abc', name: 'x' }, ''],
   ])('refuses %s', async (_label, body, path) => {
     await patch(alice.cookie, orgA, { bookingSlug: 'sunrise-physio' });

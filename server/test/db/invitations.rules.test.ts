@@ -22,7 +22,7 @@ function insert(
 ): Promise<pg.QueryResult> {
   return client.query(
     `INSERT INTO invitations (org_id, label, token_hash, expires_at)
-     VALUES ($1, $2, $3, now() + interval '24 hours')`,
+     VALUES ($1, $2, $3, now() + interval '7 days')`,
     [org, label, tokenHash],
   );
 }
