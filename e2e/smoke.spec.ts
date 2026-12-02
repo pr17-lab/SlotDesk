@@ -18,9 +18,22 @@ test('staff can sign up, create an example business and book a slot', async ({
   await dialog.getByRole('button', { name: 'Book', exact: true }).click();
 
   await expect(page.getByText('Booking confirmed')).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: /^Cancel booking for Asha Rao/ }),
-  ).toBeVisible();
+  await page
+    .getByRole('button', { name: /^Cancel booking for Asha Rao/ })
+    .click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Cancel booking', exact: true })
+    .click();
+
+  // The dialog and the button that opened it are gone, so focus must land on
+  // the note. jsdom cannot show this: Base UI's last focus move runs only in
+  // a real browser.
+  const note = page
+    .getByRole('status')
+    .filter({ hasText: /^Booking cancelled$/ });
+  await expect(note).toBeVisible();
+  await expect(note).toBeFocused();
 });
 
 // Uses Cloudflare's test keys (set in CI), so the real widget always passes.
@@ -79,9 +92,11 @@ test('a customer can book online, cancel with the link, and staff see it', async
     .getByRole('dialog')
     .getByRole('button', { name: 'Cancel booking' })
     .click();
-  await expect(
-    manage.getByText('Booking cancelled. The time is free again.'),
-  ).toBeVisible();
+  const cancelled = manage.getByText(
+    'Booking cancelled. The time is free again.',
+  );
+  await expect(cancelled).toBeVisible();
+  await expect(cancelled).toBeFocused();
   await customer.close();
 
   // Staff see the booking, made online and now cancelled. The business has

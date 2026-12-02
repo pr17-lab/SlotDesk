@@ -687,3 +687,34 @@ it('shows the same confirm view whether Cancel was pressed in the list or the sc
     within(fromSchedule).getByRole('button', { name: 'Keep booking' }),
   ).toBeTruthy();
 });
+
+// ---- Skip links ----
+
+it('has a skip link first in the Tab order that moves focus to the page body', async () => {
+  open({ bookings: [booking()] });
+  await screen.findByRole('region', { name: 'Schedule' });
+
+  await userEvent.tab();
+  const skip = screen.getByRole('link', { name: 'Skip to main content' });
+  expect(document.activeElement).toBe(skip);
+
+  await userEvent.keyboard('{Enter}');
+  expect(document.activeElement).toBe(screen.getByRole('main'));
+  // A #main in the address would wipe the token on the Manage and Invite pages.
+  expect(window.location.hash).toBe('');
+});
+
+it('skips from the schedule to the bookings list, without touching the address', async () => {
+  open({ bookings: [booking()] });
+  const schedule = await screen.findByRole('region', { name: 'Schedule' });
+
+  const skip = within(schedule).getByRole('link', {
+    name: 'Skip to bookings list',
+  });
+  await userEvent.click(skip);
+
+  expect(document.activeElement).toBe(
+    screen.getByRole('region', { name: 'All bookings this week' }),
+  );
+  expect(window.location.hash).toBe('');
+});
