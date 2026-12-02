@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -223,4 +223,64 @@ it('says the latest end is 11:59 PM', async () => {
       "Times are in Europe/London. A day can't stay open until midnight; the latest end is 11:59 PM.",
     ),
   ).toBeTruthy();
+});
+
+const renamePath = '/api/orgs/o1/resources/r1';
+
+it('lets the owner rename the room and shows the new name', async () => {
+  const api = open();
+
+  await screen.findByRole('heading', { name: 'Room 1' });
+  await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+  const name = screen.getByLabelText('Room name') as HTMLInputElement;
+  expect(name.value).toBe('Room 1');
+  expect(name.maxLength).toBe(100);
+  await userEvent.clear(name);
+  await userEvent.type(name, '  Room 2 ');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+  expect(await screen.findByRole('heading', { name: 'Room 2' })).toBeTruthy();
+  const patches = api.callsTo('PATCH', renamePath);
+  expect(patches).toHaveLength(1);
+  expect(patches[0].body).toEqual({ name: 'Room 2' });
+  // The row closes once the new name is in.
+  expect(screen.queryByLabelText('Room name')).toBeNull();
+});
+
+it('shows the same name again, sends nothing, when Rename is cancelled', async () => {
+  const api = open();
+
+  await screen.findByRole('heading', { name: 'Room 1' });
+  await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  expect(screen.queryByLabelText('Room name')).toBeNull();
+  expect(api.callsTo('PATCH', renamePath)).toHaveLength(0);
+  expect(screen.getByRole('heading', { name: 'Room 1' })).toBeTruthy();
+});
+
+it('shows the answer of a failed rename in the row and keeps the old name', async () => {
+  const api = open();
+  api.failNext('PATCH', renamePath, 400, {
+    error: 'Bad Request',
+    details: [{ path: 'name', message: 'Name is required' }],
+  });
+
+  await screen.findByRole('heading', { name: 'Room 1' });
+  await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+  await userEvent.type(screen.getByLabelText('Room name'), ' ');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+  const row = screen.getByLabelText('Room name').closest('form') as HTMLElement; // the field sits in the rename form
+  expect((await within(row).findByRole('alert')).textContent).toBe(
+    'Name is required',
+  );
+  expect(screen.getByRole('heading', { name: 'Room 1' })).toBeTruthy();
+});
+
+it('does not offer staff a Rename', async () => {
+  open({ org: staff });
+
+  await screen.findByRole('heading', { name: 'Room 1' });
+  expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
 });

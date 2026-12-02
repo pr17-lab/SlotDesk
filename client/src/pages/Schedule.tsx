@@ -1,5 +1,11 @@
-import { CalendarDays } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { Form, Link, useFetcher, useSubmit } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { DialogClose } from '@/components/ui/dialog';
@@ -16,10 +22,10 @@ import {
   localMinutes,
   localTime,
   timeRange,
+  weekdayOf,
   zoneAbbreviation,
 } from '../time';
 import {
-  Card,
   FormMessage,
   Modal,
   SecondaryButton,
@@ -27,6 +33,7 @@ import {
   TextField,
   focusStyle,
 } from '../ui';
+import { BookingDialog } from './BookingDialogs';
 import type { resourceAction } from './Resource';
 
 // A free slot or a confirmed booking, placed in one day's column.
@@ -40,6 +47,30 @@ function cell(column: number, row: number, span?: number) {
 }
 const placed =
   'md:[grid-column:var(--col)] md:[grid-row:var(--row)/span_var(--span,1)]';
+
+// The schedule is the page's main part, so it is a plain heading and not a
+// card. `toolbar` sits beside the heading.
+function ScheduleSection({
+  toolbar,
+  children,
+}: {
+  toolbar?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = useId();
+
+  return (
+    <section aria-labelledby={id} className="mt-8">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <h2 id={id} className="text-xl font-semibold">
+          Schedule
+        </h2>
+        {toolbar}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 function BookDialog({
   slot,
@@ -108,6 +139,7 @@ export function Schedule({
   service,
   slots,
   bookings,
+  windows,
   from,
   to,
   today,
@@ -118,17 +150,32 @@ export function Schedule({
   service: Service | undefined;
   slots: Slot[];
   bookings: Booking[];
+  windows: { weekday: number }[];
   from: string;
   to: string;
   today: string;
 }) {
   const [chosen, setChosen] = useState<Slot | null>(null);
+  const [details, setDetails] = useState<Booking | null>(null);
   // A new key for every opened dialog, so it never starts with the last
-  // booking's result.
+  // result. Booking and cancelling are two fetchers, each with its own notice.
   const [attempt, setAttempt] = useState(0);
   const fetcher = useFetcher<typeof resourceAction>({ key: `book-${attempt}` });
+  const cancelFetcher = useFetcher<typeof resourceAction>({
+    key: `schedule-cancel-${attempt}`,
+  });
   const submit = useSubmit();
   const newBlock = useRef<HTMLLIElement>(null);
+  // The phone shows one day; until one is picked it is today, or the first
+  // day of a range that does not hold today.
+  const [picked, setPicked] = useState<string | null>(null);
+  const days = Array.from({ length: 7 }, (_, index) => addDays(from, index));
+  const shownDay =
+    picked && days.includes(picked)
+      ? picked
+      : days.includes(today)
+        ? today
+        : days[0];
 
   const newBookingId =
     fetcher.data && 'bookingId' in fetcher.data
@@ -145,7 +192,7 @@ export function Schedule({
 
   if (!service) {
     return (
-      <Card title="Schedule" icon={CalendarDays}>
+      <ScheduleSection>
         <p className="mt-2">
           Add a service on the organization page to start booking.
         </p>
@@ -155,12 +202,17 @@ export function Schedule({
         >
           Go to the organization page
         </Link>
-      </Card>
+      </ScheduleSection>
     );
   }
 
-  const notice =
+  const bookNotice =
     fetcher.data && 'notice' in fetcher.data ? fetcher.data.notice : undefined;
+  const cancelNotice =
+    cancelFetcher.data && 'notice' in cancelFetcher.data
+      ? cancelFetcher.data.notice
+      : undefined;
+  const notice = cancelNotice ?? bookNotice;
 
   // The link keeps the chosen service; no `from` means today.
   function rangeLink(start: string) {
@@ -173,7 +225,6 @@ export function Schedule({
       .filter((booking) => booking.status === 'confirmed')
       .map((booking) => ({ ...booking, booking })),
   ];
-  const days = Array.from({ length: 7 }, (_, index) => addDays(from, index));
   const dates = new Map(
     items.map((item) => [item, localDate(item.startsAt, timeZone)]),
   );
@@ -182,6 +233,18 @@ export function Schedule({
       .filter((item) => dates.get(item) === day)
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
   );
+
+  // Why a day with no free time has none. The first rule that fits wins.
+  const openWeekdays = new Set(windows.map((window) => window.weekday));
+  function reasonFor(day: string, dayIndex: number) {
+    const entries = dayItems[dayIndex];
+    if (entries.some((item) => !item.booking)) return undefined;
+    if (!openWeekdays.has(weekdayOf(day))) return 'Closed';
+    if (day < today) return 'Already passed';
+    if (day === today) return 'No more times today';
+    if (entries.length > 0) return 'Fully booked';
+    return 'No free times for this service';
+  }
 
   // One row for each distinct local start time. The server steps from the
   // start of each working window, so the rows are not always 15 minutes apart.
@@ -207,44 +270,71 @@ export function Schedule({
   }
 
   return (
-    <Card title="Schedule" icon={CalendarDays}>
-      <div className="mt-3 flex flex-wrap items-end gap-x-6 gap-y-3">
-        <Form method="get" className="w-full sm:w-auto">
-          <input type="hidden" name="from" value={from} />
-          <Label htmlFor="service">Service</Label>
-          <NativeSelect
-            id="service"
-            name="service"
-            value={service.id}
-            onChange={(event) => submit(event.currentTarget.form)}
-            className="mt-1 w-full sm:w-fit"
-          >
-            {services.map((item) => (
-              <NativeSelectOption key={item.id} value={item.id}>
-                {`${item.name} · ${item.durationMinutes} min`}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Form>
-        <div className="flex flex-wrap gap-2">
-          <SecondaryLink small to={rangeLink(addDays(from, -7))}>
-            Previous 7 days
-          </SecondaryLink>
-          <SecondaryLink small to={rangeLink(today)}>
-            Today
-          </SecondaryLink>
-          <SecondaryLink small to={rangeLink(addDays(from, 7))}>
-            Next 7 days
-          </SecondaryLink>
+    <ScheduleSection
+      toolbar={
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+          <Form method="get" className="w-full sm:w-auto">
+            <input type="hidden" name="from" value={from} />
+            <Label htmlFor="service">Service</Label>
+            <NativeSelect
+              id="service"
+              name="service"
+              value={service.id}
+              onChange={(event) => submit(event.currentTarget.form)}
+              className="mt-1 w-full sm:w-fit"
+            >
+              {services.map((item) => (
+                <NativeSelectOption key={item.id} value={item.id}>
+                  {`${item.name} · ${item.durationMinutes} min`}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Form>
+          <div className="flex flex-wrap gap-2">
+            <SecondaryLink small to={rangeLink(addDays(from, -7))}>
+              Previous 7 days
+            </SecondaryLink>
+            <SecondaryLink small to={rangeLink(today)}>
+              Today
+            </SecondaryLink>
+            <SecondaryLink small to={rangeLink(addDays(from, 7))}>
+              Next 7 days
+            </SecondaryLink>
+          </div>
         </div>
+      }
+    >
+      <p className="mt-3 text-sm">
+        <span className="font-medium">{`${dayLabel(from)} to ${dayLabel(to)}`}</span>
+        <span className="text-muted-foreground">
+          {` · times in ${zoneAbbreviation(new Date(), timeZone)}`}
+        </span>
+      </p>
+      <FormMessage result={{ notice }} focus={Boolean(cancelNotice)} />
+
+      {/* Phone only: one day at a time. From md up all seven columns show. */}
+      <div
+        role="group"
+        aria-label="Day"
+        className="mt-4 grid grid-cols-7 gap-1 md:hidden"
+      >
+        {days.map((day) => {
+          const on = day === shownDay;
+          return (
+            <Button
+              key={day}
+              type="button"
+              size="sm"
+              variant={on ? 'default' : 'outline'}
+              aria-pressed={on}
+              onClick={() => setPicked(day)}
+              className={`px-0 text-xs ${on ? '' : 'border-input'}`}
+            >
+              {dayLabel(day).split(' ').slice(0, 2).join(' ')}
+            </Button>
+          );
+        })}
       </div>
-      <p className="mt-3 font-medium">
-        {`${dayLabel(from)} to ${dayLabel(to)}`}
-      </p>
-      <p className="text-muted-foreground text-sm">
-        {`All times are in ${timeZone} (${zoneAbbreviation(new Date(), timeZone)}).`}
-      </p>
-      <FormMessage result={{ notice }} />
 
       {/* One grid for phone and laptop. From md up, each day's <li> and its
           list use display: contents, so all their items join this grid. */}
@@ -253,7 +343,7 @@ export function Schedule({
             no gap on the left. */}
         <li
           aria-hidden="true"
-          className="bg-card hidden md:sticky md:top-0 md:z-10 md:col-start-1 md:row-start-1 md:block"
+          className="bg-background hidden md:sticky md:top-0 md:z-10 md:col-start-1 md:row-start-1 md:block"
         />
         {rows.map((row) => (
           <li
@@ -266,83 +356,109 @@ export function Schedule({
             {localTime(row.startsAt, timeZone)}
           </li>
         ))}
-        {days.map((day, dayIndex) => (
-          <li
-            key={day}
-            className="border-border mb-3 rounded-lg border md:contents"
-          >
-            <h3
-              style={cell(dayIndex + 2, 1)}
-              className="bg-card border-border flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-2 text-sm font-semibold md:sticky md:top-0 md:z-10 md:[grid-column:var(--col)] md:[grid-row:var(--row)]"
+        {days.map((day, dayIndex) => {
+          const reason = reasonFor(day, dayIndex);
+          const hasItems = dayItems[dayIndex].length > 0;
+          return (
+            <li
+              key={day}
+              data-shown={day === shownDay}
+              className={`border-border bg-card mb-3 rounded-lg border md:contents ${day === shownDay ? '' : 'max-md:hidden'}`}
             >
-              {dayLabel(day)}
-              {day === today && (
-                <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-medium">
-                  Today
-                </span>
-              )}
-            </h3>
-            {dayItems[dayIndex].length === 0 ? (
-              <p
-                data-day={day}
-                style={cell(dayIndex + 2, 2, Math.max(rows.length, 1))}
-                className={`text-muted-foreground p-2 text-sm ${placed}`}
+              <h3
+                style={cell(dayIndex + 2, 1)}
+                className="bg-card border-border md:bg-background flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-2 text-sm font-semibold md:sticky md:top-0 md:z-10 md:[grid-column:var(--col)] md:[grid-row:var(--row)]"
               >
-                No free times
-              </p>
-            ) : (
-              <ul className="flex flex-wrap gap-2 p-2 md:contents">
-                {/* shortcut: two items with the same start on one day (a
-                    daylight-saving fall-back) overlap in one cell; stack them
-                    if that ever matters. */}
-                {dayItems[dayIndex].map((item) =>
-                  item.booking ? (
-                    <li
-                      key={item.booking.id}
-                      ref={item.booking.id === newBookingId ? newBlock : null}
-                      tabIndex={-1}
-                      data-day={day}
-                      data-new={item.booking.id === newBookingId || undefined}
-                      style={cell(dayIndex + 2, rowOf(item), spanOf(item))}
-                      className={`bg-primary text-primary-foreground rounded-lg px-1.5 py-1 text-sm shadow-sm ${placed} ${focusStyle} ${item.booking.id === newBookingId ? 'motion-safe:animate-fade-in' : ''}`}
-                    >
-                      <span aria-hidden="true">
-                        <span className="block text-xs font-medium">
-                          {timeRange(item.startsAt, item.endsAt, timeZone)}
-                        </span>
-                        <span className="line-clamp-2">
-                          {item.booking.customerName}
-                        </span>
-                      </span>
-                      <span className="sr-only">
-                        {`Booked ${timeRange(item.startsAt, item.endsAt, timeZone)}, ${item.booking.customerName}`}
-                      </span>
-                    </li>
-                  ) : (
-                    <li
-                      key={item.startsAt}
-                      data-day={day}
-                      style={cell(dayIndex + 2, rowOf(item))}
-                      className={placed}
-                    >
-                      <button
-                        type="button"
-                        aria-label={`Book ${localTime(item.startsAt, timeZone)} on ${dayLabel(day, true)}`}
-                        onClick={() => {
-                          setChosen(item);
-                          setAttempt(attempt + 1);
-                        }}
-                        className={`bg-accent text-primary hover:bg-primary hover:text-primary-foreground w-full rounded-lg px-2 py-1 text-sm font-medium transition-colors ${focusStyle}`}
-                      >
-                        {localTime(item.startsAt, timeZone)}
-                      </button>
-                    </li>
-                  ),
+                {dayLabel(day)}
+                {day === today && (
+                  <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-medium">
+                    Today
+                  </span>
                 )}
-              </ul>
-            )}
-          </li>
-        ))}
+                {/* With no free time, the items are blocks: no empty cell to say it in. */}
+                {reason && hasItems && (
+                  <span className="text-muted-foreground basis-full text-xs font-normal">
+                    {reason}
+                  </span>
+                )}
+              </h3>
+              {!hasItems ? (
+                <p
+                  data-day={day}
+                  style={cell(dayIndex + 2, 2, Math.max(rows.length, 1))}
+                  className={`text-muted-foreground p-2 text-sm ${placed}`}
+                >
+                  {reason}
+                </p>
+              ) : (
+                <ul className="flex flex-wrap gap-2 p-2 md:contents">
+                  {/* shortcut: two items with the same start on one day (a
+                      daylight-saving fall-back) overlap in one cell; stack them
+                      if that ever matters. */}
+                  {dayItems[dayIndex].map((item) =>
+                    item.booking ? (
+                      <li
+                        key={item.booking.id}
+                        ref={item.booking.id === newBookingId ? newBlock : null}
+                        tabIndex={-1}
+                        data-day={day}
+                        data-new={item.booking.id === newBookingId || undefined}
+                        style={cell(dayIndex + 2, rowOf(item), spanOf(item))}
+                        className={`flex rounded-lg ${placed} ${focusStyle} ${item.booking.id === newBookingId ? 'motion-safe:animate-fade-in' : ''}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetails(item.booking ?? null);
+                            setAttempt(attempt + 1);
+                          }}
+                          className={`bg-primary text-primary-foreground hover:bg-primary/90 flex-1 rounded-lg px-1.5 py-1 text-left text-sm shadow-sm transition-colors ${focusStyle}`}
+                        >
+                          <span aria-hidden="true">
+                            <span className="block text-xs font-medium">
+                              {timeRange(item.startsAt, item.endsAt, timeZone)}
+                            </span>
+                            <span className="line-clamp-2">
+                              {item.booking.customerName}
+                            </span>
+                          </span>
+                          <span className="sr-only">
+                            {`Booked ${timeRange(item.startsAt, item.endsAt, timeZone)}, ${item.booking.customerName}`}
+                          </span>
+                        </button>
+                      </li>
+                    ) : (
+                      <li
+                        key={item.startsAt}
+                        data-day={day}
+                        style={cell(dayIndex + 2, rowOf(item))}
+                        className={placed}
+                      >
+                        <button
+                          type="button"
+                          aria-label={`Book ${localTime(item.startsAt, timeZone)} on ${dayLabel(day, true)}`}
+                          onClick={() => {
+                            setChosen(item);
+                            setAttempt(attempt + 1);
+                          }}
+                          className={`bg-card border-border text-primary hover:border-primary hover:ring-primary w-full rounded-lg border px-2 py-1 text-sm font-medium transition-colors hover:ring-1 ${focusStyle}`}
+                        >
+                          {/* The row already shows the time on a laptop. */}
+                          <span className="md:hidden">
+                            {localTime(item.startsAt, timeZone)}
+                          </span>
+                          <span className="text-muted-foreground hidden font-normal md:inline">
+                            Free
+                          </span>
+                        </button>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              )}
+            </li>
+          );
+        })}
       </ol>
 
       {chosen && !notice && (
@@ -354,6 +470,15 @@ export function Schedule({
           onClose={() => setChosen(null)}
         />
       )}
-    </Card>
+      {details && !notice && (
+        <BookingDialog
+          booking={details}
+          service={services.find((item) => item.id === details.serviceId)}
+          timeZone={timeZone}
+          fetcher={cancelFetcher}
+          onClose={() => setDetails(null)}
+        />
+      )}
+    </ScheduleSection>
   );
 }
