@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { api, ApiError, errorToData, type Org } from '../api';
 import { Page } from '../Page';
 import { requireUser } from '../session';
+import { browserTimeZone } from '../TimeZonePicker';
 import {
   Card,
   FormMessage,
@@ -74,10 +75,39 @@ async function answerInvite(intent: 'accept' | 'decline') {
   }
 }
 
+const EXAMPLE_NAME = 'Example Clinic';
+
+// A business to look around in: a new one with a sample room, a 30-minute
+// service and weekday hours. If the sample data fails the empty business
+// stays, and the message says so.
+async function createExample() {
+  let org: Org;
+  try {
+    org = await api<Org>('/orgs', {
+      method: 'POST',
+      body: { name: EXAMPLE_NAME },
+    });
+  } catch (error) {
+    return errorToData(error);
+  }
+  try {
+    const sample = await api<{ resource: { id: string } }>(
+      `/orgs/${org.id}/sample-data`,
+      { method: 'POST', body: { timeZone: browserTimeZone() } },
+    );
+    return redirect(`/orgs/${org.id}/resources/${sample.resource.id}`);
+  } catch {
+    return {
+      error: `${EXAMPLE_NAME} was created, but adding its sample room and service failed. Open it from the list and add them yourself.`,
+    };
+  }
+}
+
 export async function homeAction({ request }: ActionFunctionArgs) {
   const form = await request.formData();
   const intent = form.get('intent');
   if (intent === 'accept' || intent === 'decline') return answerInvite(intent);
+  if (intent === 'example') return createExample();
   const name = String(form.get('name')).trim();
 
   try {
@@ -136,6 +166,7 @@ export function Home() {
   const { user, orgs, invite } = useLoaderData<typeof homeLoader>();
   const fetcher = useFetcher<typeof homeAction>();
   const creating = fetcher.state !== 'idle';
+  const example = useFetcher<typeof homeAction>({ key: 'example' });
 
   return (
     <Page>
@@ -148,9 +179,22 @@ export function Home() {
         <InviteCard invite={invite} email={user.email} />
         <Card title="Organizations" icon={Building2}>
           {orgs.length === 0 ? (
-            <p className="text-muted-foreground mt-2">
-              Welcome. Create your first organization to begin.
-            </p>
+            <>
+              <p className="text-muted-foreground mt-2">
+                Welcome. Create your first organization to begin.
+              </p>
+              <example.Form method="post" className="mt-4">
+                <input type="hidden" name="intent" value="example" />
+                <SecondaryButton
+                  type="submit"
+                  disabled={example.state !== 'idle'}
+                >
+                  {example.state !== 'idle'
+                    ? 'Creating…'
+                    : 'Create an example business'}
+                </SecondaryButton>
+              </example.Form>
+            </>
           ) : (
             <ul className="divide-border mt-2 divide-y">
               {orgs.map((org) => (
@@ -163,6 +207,7 @@ export function Home() {
               ))}
             </ul>
           )}
+          <FormMessage result={example.data} />
         </Card>
 
         <Card title="New organization">

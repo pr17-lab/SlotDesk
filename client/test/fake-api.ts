@@ -64,6 +64,8 @@ type Data = {
   resources: Resource[];
   services: Service[];
   windows: Window[];
+  // Hours for one room; a room not listed here gets `windows`.
+  windowsByResource: Record<string, Window[]>;
   bookings: Booking[];
   slots: Slot[];
   members: Member[];
@@ -79,10 +81,13 @@ const asha = { name: 'Asha', email: 'asha@example.com' };
 // data. Pass arrays in and change them later to play "someone else added it".
 export function fakeApi(given: Partial<Data> = {}) {
   const data: Data = {
-    orgs: given.orgs ?? [],
-    resources: given.resources ?? [],
-    services: given.services ?? [],
+    // Copies, so a test that edits an org or service in the fake does not
+    // change the shared constants the next test starts from.
+    orgs: (given.orgs ?? []).map((org) => ({ ...org })),
+    resources: (given.resources ?? []).map((resource) => ({ ...resource })),
+    services: (given.services ?? []).map((service) => ({ ...service })),
     windows: given.windows ?? [],
+    windowsByResource: given.windowsByResource ?? {},
     bookings: given.bookings ?? [],
     slots: given.slots ?? [],
     members: given.members ?? [],
@@ -281,6 +286,13 @@ export function fakeApi(given: Partial<Data> = {}) {
       data.resources.push(resource);
       return reply(201, resource);
     }
+    const serviceMatch = /^\/services\/([^/]+)$/.exec(rest);
+    if (serviceMatch) {
+      const service = data.services.find((s) => s.id === serviceMatch[1]);
+      if (!service) return reply(404, { error: 'Not found' });
+      Object.assign(service, body);
+      return reply(200, service);
+    }
     if (rest === '/services') {
       if (method === 'GET') return reply(200, data.services);
       const service = { id: `s${data.services.length + 1}`, ...body };
@@ -308,7 +320,14 @@ export function fakeApi(given: Partial<Data> = {}) {
     }
 
     if (rest === '/bookings') {
-      if (method === 'GET') return reply(200, data.bookings);
+      if (method === 'GET') {
+        // Like the server, only the asked room's bookings.
+        const roomId = new URL(path, 'http://x').searchParams.get('resourceId');
+        return reply(
+          200,
+          data.bookings.filter((b) => !roomId || b.resourceId === roomId),
+        );
+      }
       const service = data.services.find((s) => s.id === body.serviceId);
       const slot = data.slots.find((s) => s.startsAt === body.startsAt);
       const endsAt =
@@ -349,7 +368,9 @@ export function fakeApi(given: Partial<Data> = {}) {
       return reply(200, { timeZone: resource.timeZone, slots: data.slots });
     }
     if (method === 'PUT') data.windows = body.windows;
-    return reply(200, { windows: data.windows });
+    return reply(200, {
+      windows: data.windowsByResource[resource.id] ?? data.windows,
+    });
   });
   vi.stubGlobal('fetch', fetch);
 

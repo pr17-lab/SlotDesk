@@ -8,13 +8,12 @@ SlotDesk is a booking tool for small businesses such as clinics and studios. Sta
 
 <!-- Screenshot or GIF of the schedule goes here -->
 
-### Try it in 5 steps
+### Try it in 4 steps
 
 1. Sign up with any email address and a password of at least 15 characters.
-2. Create an organization.
-3. Click **Create sample data**. You get a consultation room, a 30-minute service and weekday hours from 9 to 5 in your time zone.
-4. Click a free slot on the schedule, enter a guest's name and email, and book it. Then cancel it from the bookings list.
-5. On the organization page, type a **Link name** and click **Turn on online booking**. Open the link it shows in a private window and book a time more than a day ahead with a made-up name and email. Back on the room's page, the booking shows in the list with an **Online** badge. The confirmation also gives a cancel link: open it, cancel, and staff see the booking as **Cancelled**.
+2. Click **Create an example business**. You get a business with a consultation room, a 30-minute service and weekday hours from 9 to 5 in your time zone.
+3. Click a free slot on the schedule, enter a guest's name and email, and book it. Then cancel it from the bookings list.
+4. Go back to the business page, check the **Booking page address** and click **Turn on**. Open the page with **Open page** in a private window and book a time more than a day ahead with a made-up name and email. Back on the room's page, the booking shows in the list with an **Online** badge. The confirmation also gives a cancel link: open it, cancel, and staff see the booking as **Cancelled**.
 
 ### What is technically interesting
 
@@ -37,7 +36,7 @@ This is a work in progress. What exists and is tested today:
 - Availability: the free start times for a service on a resource, in UTC, with daylight saving changes handled.
 - Booking a guest customer into a slot (owner or staff), accepted only for a start the availability route would offer. A retry with the same idempotency key returns the first booking instead of booking twice.
 - Listing a resource's bookings by local date, viewing one booking, and cancelling a booking (owner or staff).
-- Online booking: the owner turns on a public page at `/book/<link name>`, where customers book up to 30 days ahead without an account, after a bot check. Customers get no email.
+- Online booking: the owner turns on a public page at `/book/<address>`, where customers book up to 30 days ahead without an account, after a bot check. Customers get no email.
 - A private cancel link for each online booking, `/manage#<secret>`. It works until 24 hours before the start; after that the customer contacts the business. Staff can cancel any booking at any time.
 - The booking tables, including a database rule that makes overlapping confirmed bookings impossible, and tests that prove it under 30 concurrent connections and under 10 simultaneous requests to the booking route.
 - The API runs on a free Render instance with a Neon database, and serves the React client from the same address.
@@ -46,7 +45,7 @@ The React client has:
 
 - Sign-up, sign-in and sign-out.
 - A home page with your organizations and your role in each, and a form to create one.
-- An organization page with its resources and services. The owner can add both, and while the organization is empty, create sample data in one click. The owner also turns online booking on or off and picks its link name; staff see the link while it is on.
+- An organization page with its resources and services. The owner can add both, and a new owner can create an example business with sample data in one click from the home page. The owner also turns online booking on or off and picks its address; staff see the address while it is on.
 - A resource page with a 7-day schedule (pick a service, click a free slot, book a guest), the list of bookings with a cancel button and an **Online** badge on bookings customers made, and the working hours (the owner can edit them; staff can read them).
 - The public booking page (pick a service and a time, enter a name and email, pass the bot check) and the cancel page the customer's link opens.
 
@@ -209,7 +208,7 @@ npm run test:db
 - `npm test` runs the unit tests and needs no database. In `client`, they are Testing Library tests against a fake API.
 - `npm run test:db` runs the database tests against `slotdesk_test`. It deletes and re-creates the tables in that database on every run and refuses to run against any database whose name does not end in `_test`. The booking race tests (30 database connections, and 10 simultaneous HTTP requests) are part of it. Some tests kill database connections on purpose, so error lines in its output (for example `Idle database client error`) are expected; what matters is the final summary.
 
-The browser smoke test in `e2e` runs the built client and server against a real database in Chromium: it signs up, adds sample data and books a slot, books online as a signed-out customer, cancels with the cancel link and sees the booking in the staff list, and checks that the sign-in page looks the same in light and dark mode. To run it, build `client` and `server`, run `npm run migrate:up` in `server`, and set `BETTER_AUTH_URL=http://localhost:3000` and Cloudflare's test keys `TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA` in `server\.env`. Then, from the `e2e` folder:
+The browser smoke test in `e2e` runs the built client and server against a real database in Chromium: it signs up, creates an example business and books a slot, books online as a signed-out customer, cancels with the cancel link and sees the booking in the staff list, and checks that the sign-in page looks the same in light and dark mode. To run it, build `client` and `server`, run `npm run migrate:up` in `server`, and set `BETTER_AUTH_URL=http://localhost:3000` and Cloudflare's test keys `TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA` in `server\.env`. Then, from the `e2e` folder:
 
 ```powershell
 npm ci
