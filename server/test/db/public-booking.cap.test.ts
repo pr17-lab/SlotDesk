@@ -181,6 +181,7 @@ beforeAll(async () => {
     (
       await asOwner(alice.cookie, 'patch', `/api/orgs/${orgA}`, {
         bookingSlug: 'cap-clinic',
+        contactPhone: '+91 98765 43210',
       })
     ).status,
   ).toBe(200);
@@ -188,6 +189,7 @@ beforeAll(async () => {
     (
       await asOwner(dave.cookie, 'patch', `/api/orgs/${orgB}`, {
         bookingSlug: 'other-clinic',
+        contactPhone: '+91 98765 43210',
       })
     ).status,
   ).toBe(200);

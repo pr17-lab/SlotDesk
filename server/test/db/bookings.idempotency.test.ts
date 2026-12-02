@@ -211,6 +211,7 @@ beforeAll(async () => {
   ]) {
     const res = await asOwner(cookie!, 'patch', `/api/orgs/${orgId}`, {
       bookingSlug: slug,
+      contactPhone: '+91 98765 43210',
     });
     expect(res.status).toBe(200);
   }

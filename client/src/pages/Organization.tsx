@@ -107,6 +107,16 @@ function durationFrom(form: FormData) {
   return valid ? minutes : null;
 }
 
+// A blank field means "none": the server clears the detail, or says a phone
+// is needed.
+const blankToNull = (value: FormDataEntryValue | null) =>
+  String(value ?? '').trim() || null;
+
+const contactFrom = (form: FormData) => ({
+  contactPhone: blankToNull(form.get('contactPhone')),
+  contactEmail: blankToNull(form.get('contactEmail')),
+});
+
 const TOO_MANY_INVITES =
   'You have 20 invites waiting. Cancel one to make another.';
 
@@ -148,6 +158,7 @@ export async function organizationAction({
     }
 
     // The server trims and lowercases the address; null turns the page off.
+    // Turning on also saves the contact details typed beside the address.
     if (
       intent === 'booking-on' ||
       intent === 'booking-address' ||
@@ -155,13 +166,24 @@ export async function organizationAction({
     ) {
       const bookingSlug =
         intent === 'booking-off' ? null : String(form.get('bookingSlug'));
-      await api(`/orgs/${orgId}`, { method: 'PATCH', body: { bookingSlug } });
+      await api(`/orgs/${orgId}`, {
+        method: 'PATCH',
+        body: {
+          bookingSlug,
+          ...(intent === 'booking-on' ? contactFrom(form) : {}),
+        },
+      });
       const notices = {
         'booking-on': 'Booking page turned on',
         'booking-address': 'Booking page address saved',
         'booking-off': 'Booking page turned off',
       };
       return { notice: notices[intent] };
+    }
+
+    if (intent === 'contact-details') {
+      await api(`/orgs/${orgId}`, { method: 'PATCH', body: contactFrom(form) });
+      return { notice: 'Contact details saved' };
     }
 
     if (intent === 'invite') {

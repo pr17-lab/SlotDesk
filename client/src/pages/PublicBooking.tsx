@@ -27,6 +27,7 @@ import {
 import { loadTurnstile } from '../turnstile';
 import {
   Card,
+  ContactLines,
   CopyButton,
   FormMessage,
   Modal,
@@ -48,6 +49,9 @@ type PublicPage = {
   services: Service[];
   // Null when the server has no bot check keys: online booking is off.
   turnstileSiteKey: string | null;
+  // How to reach the business; null when the owner has not given them.
+  contactPhone: string | null;
+  contactEmail: string | null;
 };
 
 // What the server stored, for the confirmation.
@@ -57,6 +61,8 @@ type Booked = {
   serviceName: string;
   resourceName: string;
   timeZone: string;
+  contactPhone: string | null;
+  contactEmail: string | null;
 };
 
 // The server takes online bookings up to 30 days ahead.
@@ -90,7 +96,7 @@ export async function publicBookingLoader({
   } catch (error) {
     // Unknown and turned-off links get the same 404.
     if (error instanceof ApiError && error.status === 404) {
-      return { available: false as const };
+      return { available: false as const, contact: null };
     }
     throw error;
   }
@@ -103,7 +109,10 @@ export async function publicBookingLoader({
     page.services.find((item) => item.id === search.get('service')) ??
     page.services[0];
   if (!page.turnstileSiteKey || !resource || !service) {
-    return { available: false as const };
+    return {
+      available: false as const,
+      contact: { phone: page.contactPhone, email: page.contactEmail },
+    };
   }
 
   const today = localDate(new Date(), resource.timeZone);
@@ -382,6 +391,12 @@ function YouAreBooked({
             online. Contact the business to cancel.
           </p>
         )}
+        <div className="mt-4">
+          <ContactLines
+            phone={booked.contactPhone}
+            email={booked.contactEmail}
+          />
+        </div>
         <SecondaryButton type="button" className="mt-4" onClick={onAgain}>
           Book another time
         </SecondaryButton>
@@ -390,7 +405,12 @@ function YouAreBooked({
   );
 }
 
-function Unavailable() {
+// `contact` is null when the link is unknown, so no business is known.
+function Unavailable({
+  contact,
+}: {
+  contact: { phone: string | null; email: string | null } | null;
+}) {
   return (
     <Page>
       <Card title="Online booking isn't available">
@@ -398,6 +418,11 @@ function Unavailable() {
           This page isn't taking bookings right now. Contact the business to
           book.
         </p>
+        {contact && (
+          <div className="mt-4">
+            <ContactLines phone={contact.phone} email={contact.email} />
+          </div>
+        )}
       </Card>
     </Page>
   );
@@ -405,7 +430,7 @@ function Unavailable() {
 
 export function PublicBooking() {
   const data = useLoaderData<typeof publicBookingLoader>();
-  if (!data.available) return <Unavailable />;
+  if (!data.available) return <Unavailable contact={data.contact} />;
   return <BookingPage {...data} />;
 }
 
@@ -454,6 +479,10 @@ function BookingPage({
       <p className="text-muted-foreground mt-1">
         Pick a time that suits you. No account needed.
       </p>
+      <div className="mt-4 text-sm">
+        <p className="font-medium">Contact the business</p>
+        <ContactLines phone={page.contactPhone} email={page.contactEmail} />
+      </div>
 
       <div className="mt-8">
         {booked ? (

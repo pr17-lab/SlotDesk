@@ -6,7 +6,7 @@ import { DialogClose } from '@/components/ui/dialog';
 import { api, ApiError } from '../api';
 import { Page } from '../Page';
 import { dayLabel, localDate, localTime, zoneAbbreviation } from '../time';
-import { Card, FormMessage, Modal, SecondaryButton } from '../ui';
+import { Card, ContactLines, FormMessage, Modal, SecondaryButton } from '../ui';
 
 // /manage#<secret>: the customer's cancel link. No account and no session.
 // The secret stays in the address, because the link is meant to be saved
@@ -21,6 +21,8 @@ type Managed = {
   timeZone: string;
   status: 'confirmed' | 'cancelled';
   cancelBefore: string;
+  contactPhone: string | null;
+  contactEmail: string | null;
 };
 
 type View =
@@ -183,10 +185,18 @@ function ManagedBooking({
               </Button>
             </>
           ) : (
-            <p className="mt-4">
-              Online cancelling closed 24 hours before your booking. To cancel,
-              contact the business.
-            </p>
+            <>
+              <p className="mt-4">
+                Online cancelling closed 24 hours before your booking. To
+                cancel, contact the business.
+              </p>
+              <div className="mt-2">
+                <ContactLines
+                  phone={booking.contactPhone}
+                  email={booking.contactEmail}
+                />
+              </div>
+            </>
           )}
         </Card>
       </div>

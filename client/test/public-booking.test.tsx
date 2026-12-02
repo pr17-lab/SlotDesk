@@ -11,6 +11,8 @@ const business: Org = {
   name: 'Sunrise Physio',
   role: 'owner',
   bookingSlug: 'sunrise-physio',
+  contactPhone: '+91 98765 43210',
+  contactEmail: 'hello@sunrise.example',
 };
 const room = { id: 'r1', name: 'Consultation room', timeZone: 'Asia/Kolkata' };
 const doctor = { id: 'r2', name: 'Dr Mehta', timeZone: 'Asia/Kolkata' };
@@ -483,4 +485,60 @@ it('says the booking already went through for a 422', async () => {
   expect((await dialog().findByRole('alert')).textContent).toBe(
     'Your booking already went through with the details you first entered. If something is wrong, contact the business.',
   );
+});
+
+// ---- Contact details ----
+
+it('shows how to reach the business, with a tap-to-call link', async () => {
+  open();
+
+  await screen.findByRole('heading', { level: 1, name: 'Sunrise Physio' });
+  const phone = screen.getByRole('link', { name: '+91 98765 43210' });
+  expect(phone.getAttribute('href')).toBe('tel:+919876543210');
+  const email = screen.getByRole('link', { name: 'hello@sunrise.example' });
+  expect(email.getAttribute('href')).toBe('mailto:hello@sunrise.example');
+});
+
+it('says so when the business has no phone, and shows no empty email', async () => {
+  open({ orgs: [{ ...business, contactPhone: null, contactEmail: null }] });
+
+  await screen.findByRole('heading', { level: 1, name: 'Sunrise Physio' });
+  expect(
+    screen.getByText("This business hasn't added a phone number yet."),
+  ).toBeTruthy();
+  expect(screen.queryByText(/^Email:/)).toBeNull();
+});
+
+it('shows the contact details on the confirmation, after the way to change a booking', async () => {
+  const check = fakeTurnstile();
+  open();
+
+  await chooseNine();
+  await fillIn();
+  check.pass('token-1');
+  await userEvent.click(dialog().getByRole('button', { name: 'Book' }));
+
+  const card = within(
+    await screen.findByRole('region', { name: "You're booked" }),
+  );
+  expect(
+    card.getByRole('link', { name: '+91 98765 43210' }).getAttribute('href'),
+  ).toBe('tel:+919876543210');
+  expect(
+    card.getByRole('link', { name: 'hello@sunrise.example' }),
+  ).toBeTruthy();
+});
+
+it('shows the contact details when the page is not taking bookings', async () => {
+  open({ services: [] });
+  await screen.findByRole('region', { name: "Online booking isn't available" });
+  expect(screen.getByRole('link', { name: '+91 98765 43210' })).toBeTruthy();
+});
+
+it('shows no contact details for an unknown link', async () => {
+  open({ orgs: [{ ...business, bookingSlug: 'other' }] });
+  await screen.findByRole('region', { name: "Online booking isn't available" });
+  // The header's logo is the only link.
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  expect(screen.queryByText(/phone number/)).toBeNull();
 });

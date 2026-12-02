@@ -166,6 +166,7 @@ beforeAll(async () => {
     (
       await asOwner('patch', `/api/orgs/${orgId}`, {
         bookingSlug: 'race-clinic',
+        contactPhone: '+91 98765 43210',
       })
     ).status,
   ).toBe(200);

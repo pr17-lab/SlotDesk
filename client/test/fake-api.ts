@@ -5,6 +5,8 @@ export type Org = {
   name: string;
   role: 'owner' | 'staff';
   bookingSlug?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
 };
 export type Resource = { id: string; name: string; timeZone: string };
 export type Service = { id: string; name: string; durationMinutes: number };
@@ -57,6 +59,8 @@ export type Managed = {
   timeZone: string;
   status: 'confirmed' | 'cancelled';
   cancelBefore: string;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
 };
 
 type Data = {
@@ -150,6 +154,8 @@ export function fakeApi(given: Partial<Data> = {}) {
           resources: data.resources,
           services: data.services,
           turnstileSiteKey: data.turnstileSiteKey,
+          contactPhone: org.contactPhone ?? null,
+          contactEmail: org.contactEmail ?? null,
         });
       }
       if (publicMatch[3]) {
@@ -185,6 +191,8 @@ export function fakeApi(given: Partial<Data> = {}) {
         serviceName: service.name,
         resourceName: resource.name,
         timeZone: resource.timeZone,
+        contactPhone: org.contactPhone ?? null,
+        contactEmail: org.contactEmail ?? null,
       });
     }
 
@@ -203,7 +211,12 @@ export function fakeApi(given: Partial<Data> = {}) {
         found.status = 'cancelled';
       }
       // The secret never comes back; JSON leaves out undefined.
-      return reply(200, { ...found, token: undefined });
+      return reply(200, {
+        ...found,
+        token: undefined,
+        contactPhone: found.contactPhone ?? null,
+        contactEmail: found.contactEmail ?? null,
+      });
     }
 
     const inviteMatch = /^\/api\/invitations\/(lookup|accept|decline)$/.exec(
@@ -239,13 +252,23 @@ export function fakeApi(given: Partial<Data> = {}) {
 
     if (rest === '') {
       if (method === 'PATCH') {
-        // Trimmed and lowercased, like the server.
-        org.bookingSlug =
-          body.bookingSlug === null
-            ? null
-            : body.bookingSlug.trim().toLowerCase();
+        // Like the server: a key left out stays as it is. The address is
+        // trimmed and lowercased.
+        if ('bookingSlug' in body) {
+          org.bookingSlug =
+            body.bookingSlug === null
+              ? null
+              : body.bookingSlug.trim().toLowerCase();
+        }
+        if ('contactPhone' in body) org.contactPhone = body.contactPhone;
+        if ('contactEmail' in body) org.contactEmail = body.contactEmail;
       }
-      return reply(200, { bookingSlug: null, ...org });
+      return reply(200, {
+        bookingSlug: null,
+        contactPhone: null,
+        contactEmail: null,
+        ...org,
+      });
     }
     if (rest === '/members') return reply(200, data.members);
     const memberMatch = /^\/members\/([^/]+)$/.exec(rest);
