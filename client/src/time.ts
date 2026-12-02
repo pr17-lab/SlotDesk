@@ -96,3 +96,41 @@ export function minutesLabel(minutes: number) {
   const period = hour < 12 ? 'AM' : 'PM';
   return `${hour % 12 || 12}:${minute} ${period}`;
 }
+
+// 1 (Monday) to 7 (Sunday) for a "YYYY-MM-DD" date, the way working hours
+// number their days.
+export function weekdayOf(date: string) {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+// "30 min", "1 h", "1 h 30 min".
+export function durationLabel(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+// "expires in 12 hours" or "expires in 6 days", counted from `now`.
+export function expiresIn(expiresAt: string, now: number) {
+  const left = Date.parse(expiresAt) - now;
+  if (left <= 0) return 'expired';
+  const hours = Math.floor(left / 3_600_000);
+  if (hours < 1) return 'expires in less than an hour';
+  if (hours < 48)
+    return `expires in ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  return `expires in ${Math.floor(hours / 24)} days`;
+}
+
+// "India Standard Time": the zone's name in full words, for a status line.
+export function zoneName(
+  timeZone: string,
+  instant: string | Date = new Date(),
+) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    timeZoneName: 'long',
+  }).formatToParts(new Date(instant));
+  return parts.find((item) => item.type === 'timeZoneName')?.value ?? timeZone;
+}

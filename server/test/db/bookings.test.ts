@@ -55,12 +55,16 @@ let serviceB: string;
 
 // An India resource (Asia/Kolkata, +05:30, no DST) open Monday 09:00 to
 // 10:00.
-async function createResource(cookie: string, orgId: string): Promise<string> {
+async function createResource(
+  cookie: string,
+  orgId: string,
+  name = 'Chair',
+): Promise<string> {
   const res = await request(app)
     .post(`/api/orgs/${orgId}/resources`)
     .set('Origin', TRUSTED_ORIGIN)
     .set('Cookie', cookie)
-    .send({ name: 'Chair', timeZone: 'Asia/Kolkata' });
+    .send({ name, timeZone: 'Asia/Kolkata' });
   expect(res.status).toBe(201);
   const id = res.body.id as string;
   const hours = await request(app)
@@ -289,6 +293,75 @@ describe('409: the slot is taken', () => {
     );
     const again = await post(alice.cookie, orgA, validBody());
     expect(again.status).toBe(201);
+  });
+});
+
+describe('changing a service length', () => {
+  // The business page lets the owner edit a service. A booking made before
+  // keeps its own start and end (bookings.ends_at is stored, and the overlap
+  // rule reads the stored range); only new slots use the new length.
+  it('keeps the end of an existing booking and gives new slots the new length', async () => {
+    const own = await createService(alice.cookie, orgA); // 30 minutes
+    const first = await post(alice.cookie, orgA, validBody({ serviceId: own }));
+    expect(first.status).toBe(201);
+    expect(first.body.endsAt).toBe('2099-01-05T04:00:00.000Z');
+
+    const changed = await request(app)
+      .patch(`/api/orgs/${orgA}/services/${own}`)
+      .set('Origin', TRUSTED_ORIGIN)
+      .set('Cookie', alice.cookie)
+      .send({ durationMinutes: 60 });
+    expect(changed.status).toBe(200);
+    expect(changed.body.durationMinutes).toBe(60);
+
+    // The stored booking, and what the API says about it, are unchanged.
+    const stored = await client.query(
+      'SELECT starts_at, ends_at FROM bookings WHERE id = $1',
+      [first.body.id],
+    );
+    expect(stored.rows).toEqual([
+      {
+        starts_at: new Date('2099-01-05T03:30:00Z'),
+        ends_at: new Date('2099-01-05T04:00:00Z'),
+      },
+    ]);
+    const read = await request(app)
+      .get(`/api/orgs/${orgA}/bookings/${first.body.id}`)
+      .set('Cookie', alice.cookie);
+    expect(read.body.endsAt).toBe('2099-01-05T04:00:00.000Z');
+
+    // A second chair is free in the same hour. Its one slot is an hour long,
+    // and a booking in it ends an hour after it starts.
+    const secondChair = await createResource(
+      alice.cookie,
+      orgA,
+      'Second chair',
+    );
+    const offered = await request(app)
+      .get(`/api/orgs/${orgA}/resources/${secondChair}/availability`)
+      .query({ serviceId: own, from: '2099-01-05', to: '2099-01-05' })
+      .set('Cookie', alice.cookie);
+    expect(offered.status).toBe(200);
+    expect(offered.body.slots).toEqual([
+      { startsAt: '2099-01-05T03:30:00Z', endsAt: '2099-01-05T04:30:00Z' },
+    ]);
+    const second = await post(
+      alice.cookie,
+      orgA,
+      validBody({ resourceId: secondChair, serviceId: own }),
+    );
+    expect(second.status).toBe(201);
+    expect(second.body.endsAt).toBe('2099-01-05T04:30:00.000Z');
+
+    // The first booking still ends at 04:00Z, so it still blocks only half
+    // an hour of its own chair.
+    const firstAgain = await client.query(
+      'SELECT ends_at FROM bookings WHERE id = $1',
+      [first.body.id],
+    );
+    expect(firstAgain.rows[0].ends_at).toEqual(
+      new Date('2099-01-05T04:00:00Z'),
+    );
   });
 });
 

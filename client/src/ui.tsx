@@ -1,4 +1,11 @@
-import { useId, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { Link } from 'react-router';
 import { CalendarCheck, type LucideIcon } from 'lucide-react';
 import type { Org } from './api';
@@ -303,4 +310,101 @@ export function FormMessage({
     );
   }
   return null;
+}
+
+// A part of a page: a heading, then its content, with a thin line above it.
+// A section is not a card; `action` sits beside the heading.
+export function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = useId();
+
+  return (
+    <section aria-labelledby={id} className="border-border mt-10 border-t pt-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id={id} className="text-xl font-semibold">
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// "+ Add a service": the text button that opens an inline row.
+export function AddButton({
+  children,
+  ...props
+}: ComponentProps<typeof Button>) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="text-primary -ml-2"
+      {...props}
+    >
+      <span aria-hidden="true">+</span>
+      {children}
+    </Button>
+  );
+}
+
+// Whether an inline row is open. It starts closed.
+export function useInlineForm() {
+  const [isOpen, setIsOpen] = useState(false);
+  return {
+    isOpen,
+    open: () => setIsOpen(true),
+    close: () => setIsOpen(false),
+  };
+}
+
+// The box an inline row sits in.
+export const inlineFormStyle =
+  'border-border bg-card space-y-4 rounded-xl border p-4';
+
+// The buttons at the end of an inline row. The row stays open after a save,
+// so the second button reads Done once something was saved. Without `onClose`
+// there is no second button.
+export function InlineFormButtons({
+  submitLabel,
+  saving,
+  saved,
+  onClose,
+}: {
+  submitLabel: string;
+  saving: boolean;
+  saved: boolean;
+  onClose?: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-3">
+      <SecondaryButton type="submit" disabled={saving}>
+        {saving ? 'Saving…' : submitLabel}
+      </SecondaryButton>
+      {onClose && (
+        <Button type="button" variant="ghost" onClick={onClose}>
+          {saved ? 'Done' : 'Cancel'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// Clears a form's fields once its action reports success.
+export function useResetOnSuccess(
+  data: { error?: string; notice?: string } | null | undefined,
+  form: RefObject<HTMLFormElement | null>,
+) {
+  useEffect(() => {
+    if (data?.notice) form.current?.reset();
+  }, [data, form]);
 }

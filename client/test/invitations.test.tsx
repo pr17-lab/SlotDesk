@@ -20,62 +20,81 @@ function open(path: string) {
   return router;
 }
 
-const card = (title: string) =>
-  within(screen.getByRole('region', { name: title }));
-
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2099-01-01T12:00:00Z'));
+});
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-// ---- The owner's Staff card ----
+// ---- The owner's Team list ----
 
-it('shows the owner the members, with Remove on staff rows only', async () => {
-  fakeApi({ orgs: [owner], members: [...members] });
+function pending(id: string, label: string) {
+  return {
+    id,
+    orgId: 'o1',
+    label,
+    createdAt: '2099-01-01T00:00:00.000Z',
+    expiresAt: '2099-01-02T00:00:00.000Z',
+    token: `${id}`.padEnd(43, 'k'),
+  };
+}
+
+it('lists members and waiting invites in one Team list', async () => {
+  const api = fakeApi({ orgs: [owner], members: [...members] });
+  api.data.invitations.push(pending('i9', 'Front desk'));
   open('/orgs/o1');
 
-  const staffCard = within(
-    await screen.findByRole('region', { name: 'Staff' }),
-  );
-  expect(staffCard.getByText('Bob')).toBeTruthy();
-  expect(staffCard.getByText('bob@example.com')).toBeTruthy();
-  expect(staffCard.getByRole('button', { name: 'Remove Bob' })).toBeTruthy();
-  expect(staffCard.queryByRole('button', { name: 'Remove Asha' })).toBeNull();
+  const team = within(await screen.findByRole('region', { name: 'Team' }));
+  expect(team.getAllByRole('listitem')).toHaveLength(3);
+  expect(team.getByText('Bob')).toBeTruthy();
+  expect(team.getByText('bob@example.com')).toBeTruthy();
+  expect(team.getByRole('button', { name: 'Remove Bob' })).toBeTruthy();
+  expect(team.queryByRole('button', { name: 'Remove Asha' })).toBeNull();
+  // Now is 12:00 noon on 1 January 2099; the invite ends at midnight.
+  expect(team.getByText('Front desk')).toBeTruthy();
+  expect(
+    team.getByText('Invite not accepted yet · expires in 12 hours'),
+  ).toBeTruthy();
 });
 
-it('shows staff no Staff card and never asks for the invitations', async () => {
+it('shows staff no Team list and never asks for the invitations', async () => {
   const api = fakeApi({ orgs: [staff], members: [...members] });
   open('/orgs/o1');
 
-  expect(await screen.findByText('No resources yet.')).toBeTruthy();
-  expect(screen.queryByRole('region', { name: 'Staff' })).toBeNull();
+  expect(
+    await screen.findByText(
+      'No rooms or staff members yet. Ask the owner to add one.',
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Team' })).toBeNull();
   expect(api.callsTo('GET', '/api/orgs/o1/invitations')).toEqual([]);
 });
 
-it('makes an invite link, shows it once with the secret after #, and lists it', async () => {
+it('opens an invite row on demand, shows the link once with the secret after #, and lists it', async () => {
   const api = fakeApi({ orgs: [owner], members: [...members] });
   const user = userEvent.setup();
   open('/orgs/o1');
 
-  await screen.findByRole('region', { name: 'Staff' });
-  await user.type(
-    card('Staff').getByLabelText('Who is it for?'),
-    'Priya, front desk',
-  );
-  await user.click(
-    card('Staff').getByRole('button', { name: 'Create invite link' }),
-  );
+  const team = within(await screen.findByRole('region', { name: 'Team' }));
+  expect(team.queryByLabelText('Who is it for?')).toBeNull();
+  await user.click(team.getByRole('button', { name: 'Invite someone' }));
+  await user.type(team.getByLabelText('Who is it for?'), 'Priya, front desk');
+  await user.click(team.getByRole('button', { name: 'Create invite link' }));
 
-  const field = await card('Staff').findByLabelText('Invite link');
+  const field = await team.findByLabelText('Invite link');
   const link = (field as HTMLInputElement).value;
   expect(link).toBe(
     `${window.location.origin}/invite#${api.data.invitations[0]!.token}`,
   );
   expect((field as HTMLInputElement).readOnly).toBe(true);
   expect(
-    card('Staff').getByText(
+    team.getByText(
       "Send this link to them yourself. It works once, for 24 hours. You won't see it again.",
     ),
   ).toBeTruthy();
@@ -83,14 +102,14 @@ it('makes an invite link, shows it once with the secret after #, and lists it', 
     label: 'Priya, front desk',
   });
   expect(
-    await card('Staff').findByRole('button', {
+    await team.findByRole('button', {
       name: 'Cancel invite for Priya, front desk',
     }),
   ).toBeTruthy();
 
-  await user.click(card('Staff').getByRole('button', { name: 'Copy link' }));
+  await user.click(team.getByRole('button', { name: 'Copy link' }));
   expect(await navigator.clipboard.readText()).toBe(link);
-  expect(await card('Staff').findByText('Copied')).toBeTruthy();
+  expect(await team.findByText('Copied')).toBeTruthy();
 });
 
 it('says what to do when 20 invites are pending', async () => {
@@ -101,34 +120,28 @@ it('says what to do when 20 invites are pending', async () => {
   const user = userEvent.setup();
   open('/orgs/o1');
 
-  await screen.findByRole('region', { name: 'Staff' });
-  await user.type(card('Staff').getByLabelText('Who is it for?'), 'Priya');
-  await user.click(
-    card('Staff').getByRole('button', { name: 'Create invite link' }),
-  );
+  const team = within(await screen.findByRole('region', { name: 'Team' }));
+  await user.click(team.getByRole('button', { name: 'Invite someone' }));
+  await user.type(team.getByLabelText('Who is it for?'), 'Priya');
+  await user.click(team.getByRole('button', { name: 'Create invite link' }));
 
-  expect((await card('Staff').findByRole('alert')).textContent).toBe(
+  expect((await team.findByRole('alert')).textContent).toBe(
     'You have 20 invites waiting. Cancel one to make another.',
   );
-  expect(card('Staff').queryByLabelText('Invite link')).toBeNull();
+  expect(team.queryByLabelText('Invite link')).toBeNull();
 });
 
-it('cancels a pending invite and drops it from the list', async () => {
+it('cancels a pending invite with a button that says so', async () => {
   const api = fakeApi({ orgs: [owner], members: [...members] });
-  api.data.invitations.push({
-    id: 'i9',
-    orgId: 'o1',
-    label: 'Old link',
-    createdAt: '2099-01-01T00:00:00.000Z',
-    expiresAt: '2099-01-02T00:00:00.000Z',
-    token: TOKEN,
-  });
+  api.data.invitations.push(pending('i9', 'Old link'));
   const user = userEvent.setup();
   open('/orgs/o1');
 
-  await user.click(
-    await screen.findByRole('button', { name: 'Cancel invite for Old link' }),
-  );
+  const button = await screen.findByRole('button', {
+    name: 'Cancel invite for Old link',
+  });
+  expect(button.textContent).toBe('Cancel invite');
+  await user.click(button);
 
   await waitFor(() =>
     expect(
@@ -136,6 +149,119 @@ it('cancels a pending invite and drops it from the list', async () => {
     ).toBeNull(),
   );
   expect(api.callsTo('DELETE', '/api/orgs/o1/invitations/i9')).toHaveLength(1);
+});
+
+it('lists two waiting invites with the same label and cancels the right one', async () => {
+  const api = fakeApi({ orgs: [owner], members: [...members] });
+  api.data.invitations.push(
+    pending('i1', 'Front desk'),
+    pending('i2', 'Front desk'),
+  );
+  const user = userEvent.setup();
+  open('/orgs/o1');
+
+  const buttons = await screen.findAllByRole('button', {
+    name: 'Cancel invite for Front desk',
+  });
+  expect(buttons).toHaveLength(2);
+  // Newest first, like the server: the first row is i2.
+  await user.click(buttons[0]!);
+
+  await waitFor(() =>
+    expect(
+      screen.getAllByRole('button', { name: 'Cancel invite for Front desk' }),
+    ).toHaveLength(1),
+  );
+  expect(api.callsTo('DELETE', '/api/orgs/o1/invitations/i2')).toHaveLength(1);
+  expect(api.callsTo('DELETE', '/api/orgs/o1/invitations/i1')).toEqual([]);
+});
+
+it('makes a new link with the same label, shows it, then cancels the old one', async () => {
+  const api = fakeApi({ orgs: [owner], members: [...members] });
+  api.data.invitations.push(pending('i9', 'Old link'));
+  const user = userEvent.setup();
+  open('/orgs/o1');
+
+  await user.click(
+    await screen.findByRole('button', { name: 'New link for Old link' }),
+  );
+
+  const team = within(screen.getByRole('region', { name: 'Team' }));
+  const field = await team.findByLabelText('Invite link');
+  const fresh = api.data.invitations.find((i) => i.id !== 'i9')!;
+  expect((field as HTMLInputElement).value).toBe(
+    `${window.location.origin}/invite#${fresh.token}`,
+  );
+  // Created first, cancelled second, so there is never a gap.
+  const methods = api.calls
+    .filter(
+      (call) =>
+        call.path === '/api/orgs/o1/invitations' || call.path.endsWith('/i9'),
+    )
+    .filter((call) => call.method !== 'GET')
+    .map((call) => `${call.method} ${call.path}`);
+  expect(methods).toEqual([
+    'POST /api/orgs/o1/invitations',
+    'DELETE /api/orgs/o1/invitations/i9',
+  ]);
+  expect(api.callsTo('POST', '/api/orgs/o1/invitations')[0]!.body).toEqual({
+    label: 'Old link',
+  });
+  // One waiting invite is left, under the same label.
+  await waitFor(() =>
+    expect(
+      team.getAllByRole('button', { name: 'Cancel invite for Old link' }),
+    ).toHaveLength(1),
+  );
+  expect(api.data.invitations.map((i) => i.id)).toEqual([fresh.id]);
+});
+
+it('says so when the old link could not be cancelled, and keeps the new link', async () => {
+  const api = fakeApi({ orgs: [owner], members: [...members] });
+  api.data.invitations.push(pending('i9', 'Old link'));
+  api.failNext('DELETE', '/api/orgs/o1/invitations/i9', 500, {});
+  const user = userEvent.setup();
+  open('/orgs/o1');
+
+  await user.click(
+    await screen.findByRole('button', { name: 'New link for Old link' }),
+  );
+
+  const team = within(screen.getByRole('region', { name: 'Team' }));
+  expect(await team.findByLabelText('Invite link')).toBeTruthy();
+  expect(
+    team.getByText(
+      "The new link works, but the old one couldn't be cancelled. Cancel it from the list.",
+    ),
+  ).toBeTruthy();
+  // Both are waiting, and the old one can still be cancelled by hand.
+  await waitFor(() =>
+    expect(
+      team.getAllByRole('button', { name: 'Cancel invite for Old link' }),
+    ).toHaveLength(2),
+  );
+});
+
+it('cancels nothing when a new link cannot be made', async () => {
+  const api = fakeApi({ orgs: [owner], members: [...members] });
+  api.data.invitations.push(pending('i9', 'Old link'));
+  api.failNext('POST', '/api/orgs/o1/invitations', 409, {
+    error: 'Too many pending invitations',
+  });
+  const user = userEvent.setup();
+  open('/orgs/o1');
+
+  await user.click(
+    await screen.findByRole('button', { name: 'New link for Old link' }),
+  );
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'You have 20 invites waiting. Cancel one to make another.',
+  );
+  expect(api.callsTo('DELETE', '/api/orgs/o1/invitations/i9')).toEqual([]);
+  expect(
+    screen.getByRole('button', { name: 'Cancel invite for Old link' }),
+  ).toBeTruthy();
 });
 
 it('asks before removing a staff member', async () => {
@@ -146,6 +272,11 @@ it('asks before removing a staff member', async () => {
   await user.click(await screen.findByRole('button', { name: 'Remove Bob' }));
   const dialog = within(await screen.findByRole('dialog'));
   expect(dialog.getByText('Remove Bob?')).toBeTruthy();
+  expect(
+    dialog.getByText(
+      'bob@example.com loses access to this business at once. You can invite them again later.',
+    ),
+  ).toBeTruthy();
   await user.click(dialog.getByRole('button', { name: 'Keep' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(api.callsTo('DELETE', '/api/orgs/o1/members/u2')).toEqual([]);
@@ -158,7 +289,9 @@ it('asks before removing a staff member', async () => {
   );
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(api.callsTo('DELETE', '/api/orgs/o1/members/u2')).toHaveLength(1);
-  expect(card('Staff').queryByText('Bob')).toBeNull();
+  expect(
+    within(screen.getByRole('region', { name: 'Team' })).queryByText('Bob'),
+  ).toBeNull();
 });
 
 // ---- The invited person ----
@@ -281,4 +414,54 @@ it('asks to open the link again when the browser refuses to keep it', async () =
       "This browser didn't let us keep the invite. Sign in first, then open the link again.",
     ),
   ).toBeTruthy();
+});
+
+// The invitee has no account yet. The secret waits in sessionStorage, in the
+// same tab, through sign-in and sign-up (a new tab would lose it).
+it('keeps the invite through sign-up in the same tab and shows it afterwards', async () => {
+  let signedUp = false;
+  const asha = { name: 'Asha', email: 'asha@example.com' };
+  const reply = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (path === '/api/auth/get-session') {
+        return reply(200, signedUp ? { session: {}, user: asha } : null);
+      }
+      if (path === '/api/auth/sign-up/email') {
+        signedUp = true;
+        return reply(200, { user: asha });
+      }
+      if (path === '/api/orgs' && method === 'GET') return reply(200, []);
+      if (path === '/api/invitations/lookup') {
+        const { token } = JSON.parse(String(init?.body));
+        return token === TOKEN
+          ? reply(200, {
+              orgName: 'Northside Clinic',
+              expiresAt: '2099-01-02T00:00:00.000Z',
+            })
+          : reply(404, {});
+      }
+      return reply(404, {});
+    }),
+  );
+  const user = userEvent.setup();
+  open(`/invite#${TOKEN}`);
+
+  // Signed out, so the home page sends them to sign in; the secret stays.
+  await user.click(
+    await screen.findByRole('link', { name: 'Create an account' }),
+  );
+  await user.type(await screen.findByLabelText('Name'), 'Asha');
+  await user.type(screen.getByLabelText('Email'), 'asha@example.com');
+  await user.type(screen.getByLabelText(/^Password/), 'a long password 123');
+  await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+  const invite = within(
+    await screen.findByRole('region', { name: 'Invitation' }),
+  );
+  expect(invite.getByText('Northside Clinic')).toBeTruthy();
+  expect(sessionStorage.getItem(KEY)).toBe(TOKEN);
 });
