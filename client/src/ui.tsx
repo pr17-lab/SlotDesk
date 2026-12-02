@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useRef,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -287,11 +288,21 @@ export function Breadcrumb({
 }
 
 // What a form's action answered: an error under the form, or a success note.
+// With `focus`, the note takes the focus when it appears, for a change that
+// removed the button the person had just pressed.
 export function FormMessage({
   result,
+  focus = false,
 }: {
   result: { error?: string; notice?: string } | null | undefined;
+  focus?: boolean;
 }) {
+  const note = useRef<HTMLParagraphElement>(null);
+  const notice = result?.notice;
+  useEffect(() => {
+    if (focus && notice) note.current?.focus();
+  }, [focus, notice]);
+
   if (result?.error) {
     return (
       <p role="alert" className="text-destructive text-sm">
@@ -302,8 +313,10 @@ export function FormMessage({
   if (result?.notice) {
     return (
       <p
+        ref={note}
         role="status"
-        className="bg-primary/10 text-primary motion-safe:animate-fade-in mt-3 rounded-lg px-3 py-2 text-sm font-medium"
+        tabIndex={focus ? -1 : undefined}
+        className={`bg-primary/10 text-primary motion-safe:animate-fade-in mt-3 rounded-lg px-3 py-2 text-sm font-medium ${focus ? focusStyle : ''}`}
       >
         {result.notice}
       </p>

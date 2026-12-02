@@ -24,8 +24,17 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Page } from '../Page';
 import { requireUser } from '../session';
-import { addDays, localDate, minutesLabel } from '../time';
-import { Breadcrumb, Card, FormMessage, SecondaryButton } from '../ui';
+import { addDays, localDate, minutesLabel, zoneName } from '../time';
+import {
+  Breadcrumb,
+  Card,
+  FormMessage,
+  InlineFormButtons,
+  SecondaryButton,
+  TextField,
+  inlineFormStyle,
+  useInlineForm,
+} from '../ui';
 import { Bookings } from './Bookings';
 import { Schedule } from './Schedule';
 
@@ -194,7 +203,23 @@ async function cancelBooking(orgId: string, form: FormData) {
   return { notice: 'Booking cancelled' };
 }
 
-// One action for the page's three forms; each form says which with `intent`.
+async function renameResource(
+  orgId: string,
+  resourceId: string,
+  form: FormData,
+) {
+  try {
+    await api(`/orgs/${orgId}/resources/${resourceId}`, {
+      method: 'PATCH',
+      body: { name: String(form.get('name')).trim() },
+    });
+  } catch (error) {
+    return errorToData(error);
+  }
+  return { notice: 'Room renamed' };
+}
+
+// One action for the page's forms; each form says which with `intent`.
 export async function resourceAction({ request, params }: ActionFunctionArgs) {
   const orgId = pathParam(params, 'orgId');
   const resourceId = pathParam(params, 'resourceId');
@@ -204,6 +229,7 @@ export async function resourceAction({ request, params }: ActionFunctionArgs) {
   if (intent === 'book') return bookSlot(orgId, resourceId, form);
   if (intent === 'cancel') return cancelBooking(orgId, form);
   if (intent === 'hours') return saveHours(orgId, resourceId, form);
+  if (intent === 'rename') return renameResource(orgId, resourceId, form);
   return { error: 'Unknown action' };
 }
 
@@ -399,6 +425,47 @@ function ReadOnlyWeek({ windows }: { windows: Window[] }) {
   );
 }
 
+// The owner's "Rename" opens a row under the name. The page gives this a new
+// key when the name changes, so a saved name closes the row.
+function RenameRoom({ name }: { name: string }) {
+  const edit = useInlineForm();
+  const fetcher = useFetcher<typeof resourceAction>();
+
+  if (!edit.isOpen) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="text-primary -ml-2"
+        onClick={edit.open}
+      >
+        Rename
+      </Button>
+    );
+  }
+  return (
+    <fetcher.Form method="post" className={`${inlineFormStyle} mt-3 max-w-md`}>
+      <input type="hidden" name="intent" value="rename" />
+      <TextField
+        label="Room name"
+        name="name"
+        defaultValue={name}
+        required
+        maxLength={100}
+        autoFocus
+      />
+      <InlineFormButtons
+        submitLabel="Save"
+        saving={fetcher.state !== 'idle'}
+        saved={Boolean(fetcher.data && 'notice' in fetcher.data)}
+        onClose={edit.close}
+      />
+      <FormMessage result={fetcher.data} />
+    </fetcher.Form>
+  );
+}
+
 export function Resource() {
   const data = useLoaderData<typeof resourceLoader>();
   const { org, resource, windows } = data;
@@ -409,7 +476,7 @@ export function Resource() {
     <Page wide>
       <Breadcrumb
         items={[
-          { label: 'Organizations', to: '/' },
+          { label: 'Your businesses', to: '/' },
           { label: org.name, to: `/orgs/${org.id}` },
           { label: resource.name },
         ]}
@@ -417,25 +484,27 @@ export function Resource() {
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">
         {resource.name}
       </h1>
-      <p className="text-muted-foreground">{resource.timeZone}</p>
+      <p className="text-muted-foreground">{zoneName(resource.timeZone)}</p>
+      {isOwner && <RenameRoom key={resource.name} name={resource.name} />}
 
-      <div className="mt-8 space-y-6">
-        <Schedule
-          orgId={org.id}
-          timeZone={resource.timeZone}
-          services={data.services}
-          service={data.service}
-          slots={data.slots}
-          bookings={data.bookings}
-          from={data.from}
-          to={data.to}
-          today={data.today}
-        />
-        <Bookings
-          timeZone={resource.timeZone}
-          services={data.services}
-          bookings={data.bookings}
-        />
+      <Schedule
+        orgId={org.id}
+        timeZone={resource.timeZone}
+        services={data.services}
+        service={data.service}
+        slots={data.slots}
+        bookings={data.bookings}
+        windows={windows}
+        from={data.from}
+        to={data.to}
+        today={data.today}
+      />
+      <Bookings
+        timeZone={resource.timeZone}
+        services={data.services}
+        bookings={data.bookings}
+      />
+      <div className="mt-10">
         <Card title="Working hours" icon={Clock}>
           {canEdit ? (
             <HoursEditor

@@ -166,7 +166,10 @@ it('shows a confirmed booking as a block and leaves cancelled ones out', async (
   await screen.findByRole('heading', { name: 'Consultation room' });
   const grid = card('Schedule');
   expect(grid.getByText('Booked 9:00–9:30 AM, Ravi')).toBeTruthy();
-  expect(grid.queryByRole('button', { name: /Booked/ })).toBeNull();
+  expect(
+    grid.getByRole('button', { name: 'Booked 9:00–9:30 AM, Ravi' }),
+  ).toBeTruthy();
+  expect(grid.getAllByRole('button', { name: /^Booked/ })).toHaveLength(1);
   expect(grid.queryByText(/Meena/)).toBeNull();
 });
 
@@ -353,7 +356,9 @@ it('lists confirmed and cancelled bookings, with Cancel on confirmed only', asyn
   });
 
   await screen.findByRole('heading', { name: 'Consultation room' });
-  const [first, second] = card('Bookings').getAllByRole('listitem');
+  const [first, second] = card('All bookings this week').getAllByRole(
+    'listitem',
+  );
   expect(within(first).getByText('Mon 5 Jan, 9:00–9:30 AM IST')).toBeTruthy();
   expect(within(first).getByText('Ravi')).toBeTruthy();
   expect(within(first).getByText('ravi@example.com')).toBeTruthy();
@@ -430,7 +435,7 @@ it('cancels the booking and marks the row Cancelled', async () => {
   expect(await screen.findByText('Booking cancelled')).toBeTruthy();
   expect(api.callsTo('POST', `${bookingsPath}/b1/cancel`)).toHaveLength(1);
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  const [row] = card('Bookings').getAllByRole('listitem');
+  const [row] = card('All bookings this week').getAllByRole('listitem');
   expect(await within(row).findByText('Cancelled')).toBeTruthy();
 });
 
@@ -501,7 +506,9 @@ it('marks bookings made on the public page as Online', async () => {
   });
 
   await screen.findByRole('heading', { name: 'Consultation room' });
-  const [staffRow, onlineRow] = card('Bookings').getAllByRole('listitem');
+  const [staffRow, onlineRow] = card('All bookings this week').getAllByRole(
+    'listitem',
+  );
   expect(within(staffRow).queryByText('Online')).toBeNull();
   expect(within(onlineRow).getByText('Online')).toBeTruthy();
 });
@@ -548,4 +555,135 @@ it('says the booking already went through for a 422', async () => {
   expect((await within(dialog).findByRole('alert')).textContent).toBe(
     'This booking was already made with the details you first entered. Check the list below.',
   );
+});
+
+// Opens the details of Ravi's block in the grid.
+async function openDetails() {
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Booked 9:00–9:30 AM, Ravi' }),
+  );
+  return screen.findByRole('dialog', { name: 'Booking details' });
+}
+
+it('opens the details of a booked block: time, customer, email and service', async () => {
+  open({ bookings: [booking()] });
+
+  const dialog = await openDetails();
+
+  expect(within(dialog).getByText('Mon 5 Jan, 9:00–9:30 AM IST')).toBeTruthy();
+  expect(within(dialog).getByText('Ravi')).toBeTruthy();
+  expect(within(dialog).getByText('ravi@example.com')).toBeTruthy();
+  expect(within(dialog).getByText('Consultation')).toBeTruthy();
+  expect(within(dialog).queryByText('Online')).toBeNull();
+  expect(within(dialog).getByRole('button', { name: 'Close' })).toBeTruthy();
+  expect(
+    within(dialog).getByRole('button', { name: 'Cancel booking' }),
+  ).toBeTruthy();
+});
+
+it('marks an online booking as Online in the details', async () => {
+  open({ bookings: [booking({ source: 'public' })] });
+
+  const dialog = await openDetails();
+
+  expect(within(dialog).getByText('Online')).toBeTruthy();
+});
+
+it('shows the service the booking was made for, not the one picked', async () => {
+  open({ bookings: [booking({ serviceId: 's2' })] });
+
+  const dialog = await openDetails();
+
+  expect(within(dialog).getByText('Long visit')).toBeTruthy();
+});
+
+// From the details, switches the same dialog to the confirm view.
+async function askToCancelFromDetails() {
+  const dialog = await openDetails();
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Cancel booking' }),
+  );
+  const confirm = await screen.findByRole('dialog', {
+    name: 'Cancel booking?',
+  });
+  expect(
+    within(confirm).getByText(
+      'Ravi, 9:00–9:30 AM IST on Monday 5 January. The time becomes free again.',
+    ),
+  ).toBeTruthy();
+  return confirm;
+}
+
+it('keeps the booking and sends nothing on Keep booking in the schedule', async () => {
+  const api = open({ bookings: [booking()] });
+
+  const confirm = await askToCancelFromDetails();
+  await userEvent.click(
+    within(confirm).getByRole('button', { name: 'Keep booking' }),
+  );
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(api.callsTo('POST', `${bookingsPath}/b1/cancel`)).toHaveLength(0);
+  expect(
+    screen.getByRole('button', { name: 'Booked 9:00–9:30 AM, Ravi' }),
+  ).toBeTruthy();
+});
+
+it('cancels from the schedule: one request, a notice in the schedule, focus on it', async () => {
+  const api = open({ bookings: [booking()] });
+
+  const confirm = await askToCancelFromDetails();
+  await userEvent.click(
+    within(confirm).getByRole('button', { name: 'Cancel booking' }),
+  );
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const notice = await card('Schedule').findByRole('status');
+  expect(notice.textContent).toBe('Booking cancelled');
+  expect(api.callsTo('POST', `${bookingsPath}/b1/cancel`)).toHaveLength(1);
+  // Not shown twice: the list's notice belongs to the list's own Cancel.
+  expect(card('All bookings this week').queryByRole('status')).toBeNull();
+  await waitFor(() =>
+    expect(
+      card('Schedule').queryByRole('button', { name: /^Booked/ }),
+    ).toBeNull(),
+  );
+  expect(document.activeElement).toBe(notice);
+});
+
+it('cancels from the list: the notice is in the list and gets the focus', async () => {
+  const api = open({ bookings: [booking()] });
+
+  const dialog = await askToCancel();
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Cancel booking' }),
+  );
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const notice = await card('All bookings this week').findByRole('status');
+  expect(notice.textContent).toBe('Booking cancelled');
+  expect(api.callsTo('POST', `${bookingsPath}/b1/cancel`)).toHaveLength(1);
+  expect(card('Schedule').queryByRole('status')).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(notice));
+});
+
+it('shows the same confirm view whether Cancel was pressed in the list or the schedule', async () => {
+  open({ bookings: [booking()] });
+
+  const fromList = await askToCancel();
+  const listText = within(fromList).getByText(
+    /The time becomes free again/,
+  ).textContent;
+  await userEvent.click(
+    within(fromList).getByRole('button', { name: 'Keep booking' }),
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  const fromSchedule = await askToCancelFromDetails();
+  expect(
+    within(fromSchedule).getByText(/The time becomes free again/).textContent,
+  ).toBe(listText);
+  expect(
+    within(fromSchedule).getByRole('button', { name: 'Keep booking' }),
+  ).toBeTruthy();
 });

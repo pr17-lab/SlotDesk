@@ -386,7 +386,11 @@ export function fakeApi(given: Partial<Data> = {}) {
       /^\/resources\/([^/]+)(\/working-hours|\/availability)?$/.exec(rest);
     const resource = data.resources.find((r) => r.id === resourceMatch?.[1]);
     if (!resourceMatch || !resource) return reply(404, { error: 'Not found' });
-    if (!resourceMatch[2]) return reply(200, resource);
+    if (!resourceMatch[2]) {
+      // Like the server's rename: only the name changes.
+      if (method === 'PATCH') resource.name = body.name;
+      return reply(200, resource);
+    }
     if (resourceMatch[2] === '/availability') {
       return reply(200, { timeZone: resource.timeZone, slots: data.slots });
     }

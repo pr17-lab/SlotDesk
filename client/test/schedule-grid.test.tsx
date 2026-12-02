@@ -122,7 +122,21 @@ async function fillAndBook() {
   await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
 }
 
+// Pins "today" without stopping timers, so userEvent still works.
+function pinClock(iso: string) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(iso));
+}
+
+// One day's column in the grid, found by its header.
+const dayItem = (header: string) =>
+  screen
+    .getByRole('heading', { level: 3, name: new RegExp(`^${header}`) })
+    .closest('li') as HTMLElement; // the header sits inside its day's <li>
+const dayColumn = (header: string) => within(dayItem(header));
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -205,18 +219,19 @@ it('shows times in 12-hour form on the labels and the slot', async () => {
   await waitForPage();
 
   expect(timeLabels()).toEqual(['9:00 AM']);
-  const button = card('Schedule').getByRole('button', {
-    name: 'Book 9:00 AM on Monday 5 January',
-  });
-  expect(button.textContent).toBe('9:00 AM');
+  expect(
+    card('Schedule').getByRole('button', {
+      name: 'Book 9:00 AM on Monday 5 January',
+    }),
+  ).toBeTruthy();
 });
 
-it('says which zone the times are in, with its abbreviation', async () => {
+it('says which zone the times are in, on the line with the dates', async () => {
   open();
 
-  expect(
-    await screen.findByText('All times are in Asia/Kolkata (IST).'),
-  ).toBeTruthy();
+  const line = (await screen.findByText('Mon 5 Jan to Sun 11 Jan'))
+    .parentElement;
+  expect(line?.textContent).toBe('Mon 5 Jan to Sun 11 Jan · times in IST');
 });
 
 it('lists bookings with the zone abbreviation of another zone', async () => {
@@ -232,7 +247,9 @@ it('lists bookings with the zone abbreviation of another zone', async () => {
   await waitForPage();
 
   expect(
-    await card('Bookings').findByText('Mon 5 Jan, 9:00–9:30 AM GMT-5'),
+    await card('All bookings this week').findByText(
+      'Mon 5 Jan, 9:00–9:30 AM GMT-5',
+    ),
   ).toBeTruthy();
 });
 
@@ -313,7 +330,7 @@ it('shows the notices in a tinted box with role status', async () => {
   );
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-  const cancelled = await card('Bookings').findByRole('status');
+  const cancelled = await card('All bookings this week').findByRole('status');
   expect(cancelled.textContent).toBe('Booking cancelled');
   expect(cancelled.className).toContain('bg-primary/10');
 });
@@ -337,7 +354,7 @@ it('marks only the new block as new', async () => {
   );
 });
 
-it('shows a booked block as plain text, and free slots as buttons', async () => {
+it('shows a booked block as a button named with its time and customer', async () => {
   open({
     slots: [slotAt(monday, '09:00')],
     bookings: [bookingAt(tuesday, '09:00')],
@@ -345,8 +362,9 @@ it('shows a booked block as plain text, and free slots as buttons', async () => 
   await waitForPage();
 
   const booked = block('Booked 9:00–9:30 AM, Ravi');
-  expect(within(booked).queryByRole('button')).toBeNull();
-  expect(booked.getAttribute('role')).toBeNull();
+  expect(
+    within(booked).getByRole('button', { name: 'Booked 9:00–9:30 AM, Ravi' }),
+  ).toBeTruthy();
   expect(
     card('Schedule').getByRole('button', {
       name: 'Book 9:00 AM on Monday 5 January',
@@ -399,4 +417,157 @@ it('renders a full week without remaking time formatters for every pair of slots
   formatters.mockRestore();
   // 817 when measured with the fix; 12,595 with one formatter per pair.
   expect(made).toBeLessThan(2000);
+});
+
+it('shows a free cell as Free on a laptop and as its time on a phone', async () => {
+  open({ slots: [slotAt(monday, '09:00')] });
+  await waitForPage();
+
+  const button = card('Schedule').getByRole('button', {
+    name: 'Book 9:00 AM on Monday 5 January',
+  });
+  const free = within(button).getByText('Free');
+  expect(free.className).toContain('md:inline');
+  expect(free.className).toMatch(/(^| )hidden( |$)/);
+  expect(within(button).getByText('9:00 AM').className).toContain('md:hidden');
+});
+
+it('does not fill a free cell solid on hover', async () => {
+  open({ slots: [slotAt(monday, '09:00')] });
+  await waitForPage();
+
+  const button = card('Schedule').getByRole('button', {
+    name: 'Book 9:00 AM on Monday 5 January',
+  });
+  expect(button.className).not.toContain('hover:bg-primary');
+});
+
+it('says Closed on a day with no working hours, and nothing on a day with a free time', async () => {
+  open({ slots: [slotAt(monday, '09:00')] });
+  await waitForPage();
+
+  expect(dayColumn('Sat 10 Jan').getByText('Closed')).toBeTruthy();
+  expect(dayColumn('Sun 11 Jan').getByText('Closed')).toBeTruthy();
+  expect(dayColumn('Mon 5 Jan').queryByText('Closed')).toBeNull();
+  expect(
+    dayColumn('Mon 5 Jan').queryByText(/free times|Fully booked/),
+  ).toBeNull();
+});
+
+it('says Already passed on a working day before today', async () => {
+  pinClock('2099-01-07T05:00:00Z');
+  open({ slots: [slotAt('2099-01-08', '09:00')] });
+  await waitForPage();
+
+  expect(dayColumn('Mon 5 Jan').getByText('Already passed')).toBeTruthy();
+  expect(dayColumn('Tue 6 Jan').getByText('Already passed')).toBeTruthy();
+});
+
+it('says No more times today on today with no free time, even with a booking', async () => {
+  pinClock('2099-01-07T05:00:00Z');
+  open({
+    slots: [slotAt('2099-01-08', '09:00')],
+    bookings: [bookingAt('2099-01-07', '09:00')],
+  });
+  await waitForPage();
+
+  expect(dayColumn('Wed 7 Jan').getByText('No more times today')).toBeTruthy();
+  expect(dayColumn('Wed 7 Jan').queryByText('Fully booked')).toBeNull();
+});
+
+it('says Fully booked when a later day has a booking and no free time', async () => {
+  open({
+    slots: [slotAt(monday, '09:00')],
+    bookings: [bookingAt(tuesday, '09:00')],
+  });
+  await waitForPage();
+
+  const tuesdayColumn = dayColumn('Tue 6 Jan');
+  expect(tuesdayColumn.getByText('Fully booked')).toBeTruthy();
+  expect(tuesdayColumn.getByText('Booked 9:00–9:30 AM, Ravi')).toBeTruthy();
+});
+
+it('says No free times for this service on a later working day with nothing', async () => {
+  open({ slots: [slotAt(monday, '09:00')] });
+  await waitForPage();
+
+  expect(
+    dayColumn('Tue 6 Jan').getByText('No free times for this service'),
+  ).toBeTruthy();
+});
+
+it('says Closed and still shows a booking made before the hours changed', async () => {
+  open({ bookings: [bookingAt('2099-01-10', '10:00')] });
+  await waitForPage();
+
+  const saturday = dayColumn('Sat 10 Jan');
+  expect(saturday.getByText('Closed')).toBeTruthy();
+  expect(saturday.getByText('Booked 10:00–10:30 AM, Ravi')).toBeTruthy();
+});
+
+it('checks Closed before the other reasons, even when the day is today or past', async () => {
+  pinClock('2099-01-11T05:00:00Z'); // a Sunday
+  open({ slots: [slotAt('2099-01-09', '09:00')] });
+  await waitForPage();
+
+  expect(dayColumn('Sat 10 Jan').getByText('Closed')).toBeTruthy();
+  expect(dayColumn('Sun 11 Jan').getByText('Closed')).toBeTruthy();
+  expect(dayColumn('Mon 5 Jan').getByText('Already passed')).toBeTruthy();
+});
+
+it('shows one day at a time on a phone, starting on the first day', async () => {
+  open({ slots: [slotAt(monday, '09:00'), slotAt('2099-01-07', '09:00')] });
+  await waitForPage();
+
+  const days = card('Schedule').getByRole('group', { name: 'Day' });
+  const mon = within(days).getByRole('button', { name: 'Mon 5' });
+  const wed = within(days).getByRole('button', { name: 'Wed 7' });
+  expect(mon.getAttribute('aria-pressed')).toBe('true');
+  expect(wed.getAttribute('aria-pressed')).toBe('false');
+  expect(dayItem('Mon 5 Jan').dataset.shown).toBe('true');
+  expect(dayItem('Wed 7 Jan').dataset.shown).toBe('false');
+
+  await userEvent.click(wed);
+
+  expect(mon.getAttribute('aria-pressed')).toBe('false');
+  expect(wed.getAttribute('aria-pressed')).toBe('true');
+  expect(dayItem('Mon 5 Jan').dataset.shown).toBe('false');
+  expect(dayItem('Wed 7 Jan').dataset.shown).toBe('true');
+});
+
+it('starts the phone view on today when today is in the range', async () => {
+  pinClock('2099-01-07T05:00:00Z');
+  open({ slots: [slotAt('2099-01-08', '09:00')] });
+  await waitForPage();
+
+  expect(
+    screen.getByRole('button', { name: 'Wed 7' }).getAttribute('aria-pressed'),
+  ).toBe('true');
+  expect(dayItem('Wed 7 Jan').dataset.shown).toBe('true');
+  expect(dayItem('Mon 5 Jan').dataset.shown).toBe('false');
+});
+
+it('returns focus to the booked block when the details are closed', async () => {
+  open({ bookings: [bookingAt(tuesday, '09:00')] });
+  await waitForPage();
+  const booked = screen.getByRole('button', {
+    name: 'Booked 9:00–9:30 AM, Ravi',
+  });
+
+  await userEvent.click(booked);
+  await userEvent.click(await screen.findByRole('button', { name: 'Close' }));
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(document.activeElement).toBe(booked);
+});
+
+it('has the new breadcrumb and the zone in words under the room name', async () => {
+  open();
+  await waitForPage();
+
+  const trail = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+  expect(trail.getByRole('link', { name: 'Your businesses' })).toBeTruthy();
+  expect(trail.queryByText('Organizations')).toBeNull();
+  expect(screen.getByText('India Standard Time')).toBeTruthy();
+  expect(screen.queryByText('Asia/Kolkata')).toBeNull();
 });
