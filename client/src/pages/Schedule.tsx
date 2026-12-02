@@ -30,6 +30,7 @@ import {
   Modal,
   SecondaryButton,
   SecondaryLink,
+  SkipLink,
   TextField,
   focusStyle,
 } from '../ui';
@@ -304,6 +305,9 @@ export function Schedule({
         </div>
       }
     >
+      <SkipLink to="bookings" className="focus:mt-3 focus:block focus:w-fit">
+        Skip to bookings list
+      </SkipLink>
       <p className="mt-3 text-sm">
         <span className="font-medium">{`${dayLabel(from)} to ${dayLabel(to)}`}</span>
         <span className="text-muted-foreground">

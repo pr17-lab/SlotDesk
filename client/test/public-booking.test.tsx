@@ -538,7 +538,9 @@ it('shows the contact details when the page is not taking bookings', async () =>
 it('shows no contact details for an unknown link', async () => {
   open({ orgs: [{ ...business, bookingSlug: 'other' }] });
   await screen.findByRole('region', { name: "Online booking isn't available" });
-  // The header's logo is the only link.
-  expect(screen.getAllByRole('link')).toHaveLength(1);
+  // Only the skip link and the header's logo: no phone or email link.
+  expect(
+    screen.getAllByRole('link').map((link) => link.getAttribute('href')),
+  ).toEqual(['#main', '/']);
   expect(screen.queryByText(/phone number/)).toBeNull();
 });

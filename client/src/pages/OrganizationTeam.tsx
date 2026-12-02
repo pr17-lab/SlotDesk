@@ -167,6 +167,10 @@ export function Team({
         ))}
       </ul>
 
+      {removed && chosen && (
+        <FormMessage result={{ notice: `${chosen.name} was removed` }} focus />
+      )}
+
       <div className="mt-3">
         {inviteForm.isOpen ? (
           <invite.Form method="post" ref={form} className={inlineFormStyle}>
