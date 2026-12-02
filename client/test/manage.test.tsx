@@ -20,6 +20,8 @@ const tuesday: Managed = {
   timeZone: 'Asia/Kolkata',
   status: 'confirmed',
   cancelBefore: '2099-01-05T04:30:00.000Z',
+  contactPhone: '+91 98765 43210',
+  contactEmail: null,
 };
 
 function open(
@@ -188,4 +190,32 @@ it('makes secrets in the format the server checks', () => {
   const secrets = Array.from({ length: 200 }, newSecret);
   for (const secret of secrets) expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(new Set(secrets).size).toBe(200);
+});
+
+it('shows how to reach the business where it says to contact them', async () => {
+  vi.setSystemTime(new Date('2099-01-05T05:00:00Z'));
+  open();
+
+  const booking = await card();
+  expect(booking.getByText(CLOSED)).toBeTruthy();
+  const phone = booking.getByRole('link', { name: '+91 98765 43210' });
+  expect(phone.getAttribute('href')).toBe('tel:+919876543210');
+  expect(booking.queryByText(/^Email:/)).toBeNull();
+});
+
+it('says so when the business has no phone', async () => {
+  vi.setSystemTime(new Date('2099-01-05T05:00:00Z'));
+  open([
+    { ...tuesday, contactPhone: null, contactEmail: 'hi@sunrise.example' },
+  ]);
+
+  const booking = await card();
+  expect(
+    booking.getByText("This business hasn't added a phone number yet."),
+  ).toBeTruthy();
+  expect(
+    booking
+      .getByRole('link', { name: 'hi@sunrise.example' })
+      .getAttribute('href'),
+  ).toBe('mailto:hi@sunrise.example');
 });

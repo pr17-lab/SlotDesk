@@ -5,14 +5,14 @@ import {
   createOrganizationWithOwner,
   getOrganization,
   listOrganizationsForUser,
-  setBookingSlug,
+  updateOrganization,
 } from '../data/organizations.js';
 import { notFoundHandler, sendValidationError } from '../middleware/errors.js';
 import { requireMembership } from '../middleware/membership.js';
 import { requireTrustedOrigin } from '../middleware/origin.js';
 import { requireOwner } from '../middleware/role.js';
 import { requireSession } from '../middleware/session.js';
-import { bookingsRouter } from './bookings.js';
+import { bookingsRouter, customerEmailSchema } from './bookings.js';
 import { orgInvitationsRouter } from './invitations.js';
 import { membersRouter } from './members.js';
 import { bookingSlugSchema } from './public.js';
@@ -22,11 +22,42 @@ import { servicesRouter } from './services.js';
 
 const createOrgSchema = z.object({ name: z.string().trim().min(1).max(100) });
 
-// null turns the public booking page off. Strict, so nothing else can be
-// changed through this route yet.
-const updateOrgSchema = z.strictObject({
-  bookingSlug: bookingSlugSchema.nullable(),
-});
+// The phone is a loose check: customers type numbers in many shapes. At most
+// 20 characters, only digits, spaces and + - ( ), and at least 7 digits (the
+// digits are counted, not the characters). One message per phone, the first
+// problem found.
+const PHONE_CHARACTERS = /^[0-9 +\-()]+$/;
+
+const phoneProblem = (phone: string): string | null => {
+  if (phone === '') return 'Enter a phone number';
+  if (phone.length > 20) return 'Use at most 20 characters';
+  if (!PHONE_CHARACTERS.test(phone)) {
+    return 'Use only digits, spaces and + - ( )';
+  }
+  if (phone.replace(/\D/g, '').length < 7) return 'Use at least 7 digits';
+  return null;
+};
+
+const contactPhoneSchema = z
+  .string()
+  .trim()
+  .superRefine((phone, ctx) => {
+    const problem = phoneProblem(phone);
+    if (problem !== null) ctx.addIssue({ code: 'custom', message: problem });
+  });
+
+// Each key is optional and a key left out stays as it is. null turns the
+// booking page off, or clears a contact detail. Strict, so nothing else can
+// be changed through this route yet.
+const updateOrgSchema = z
+  .strictObject({
+    bookingSlug: bookingSlugSchema.nullable().optional(),
+    contactPhone: contactPhoneSchema.nullable().optional(),
+    contactEmail: customerEmailSchema.nullable().optional(),
+  })
+  .refine((changes) => Object.keys(changes).length > 0, {
+    message: 'Send at least one thing to change',
+  });
 
 export const orgsRouter = Router();
 orgsRouter.use(requireTrustedOrigin, requireSession);
@@ -74,7 +105,9 @@ orgRouter.get('/', async (req: Request, res: Response): Promise<void> => {
   res.status(200).json({ ...org, role });
 });
 
-// Only the owner turns online booking on or off, or changes the link.
+// Only the owner turns online booking on or off, changes the link, or edits
+// the contact details. The data layer enforces that a page that is on has a
+// phone; the 400 here names the field so the form can show it.
 orgRouter.patch(
   '/',
   requireOwner,
@@ -85,12 +118,27 @@ orgRouter.patch(
       return;
     }
     const { orgId, role } = res.locals.membership;
-    const org = await setBookingSlug(orgId, parsed.data.bookingSlug);
-    if (org === null) {
+    const result = await updateOrganization(orgId, parsed.data);
+    if (result.status === 'notFound') {
       notFoundHandler(req, res);
       return;
     }
-    res.status(200).json({ ...org, role });
+    if (result.status === 'needsPhone' || result.status === 'pageIsOn') {
+      res.status(400).json({
+        error: 'Bad Request',
+        details: [
+          {
+            path: 'contactPhone',
+            message:
+              result.status === 'needsPhone'
+                ? 'Add a phone number before turning online booking on'
+                : 'Turn the booking page off before removing the phone number',
+          },
+        ],
+      });
+      return;
+    }
+    res.status(200).json({ ...result.organization, role });
   },
 );
 

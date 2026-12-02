@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+const PHONE = '+91 98765 43210';
+
 test('staff can sign up, create an example business and book a slot', async ({
   page,
 }) => {
@@ -33,6 +35,8 @@ test('a customer can book online, cancel with the link, and staff see it', async
   await page.getByRole('link', { name: 'Example Clinic' }).click();
   const link = `smoke-${Date.now()}`;
   await page.getByLabel('Booking page address').fill(link);
+  // The page needs a phone number before it can be turned on.
+  await page.getByLabel('Phone number').fill(PHONE);
   await page.getByRole('button', { name: 'Turn on', exact: true }).click();
   await expect(page.getByText('Booking page turned on')).toBeVisible();
 
@@ -43,6 +47,7 @@ test('a customer can book online, cancel with the link, and staff see it', async
   await expect(
     shop.getByRole('heading', { name: 'Example Clinic' }),
   ).toBeVisible();
+  await expect(shop.getByRole('link', { name: PHONE })).toBeVisible();
   // A week ahead, so the booking is more than 24 hours away and gets a
   // cancel link.
   await shop.getByRole('link', { name: 'Next 7 days' }).click();

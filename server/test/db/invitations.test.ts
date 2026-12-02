@@ -1,6 +1,6 @@
 // Invite links through the real app on the test database. The owner makes a
 // one-time link; whoever holds its secret can accept or decline it once,
-// within 24 hours. Covers the session and origin checks, the owner-only
+// within 7 days. Covers the session and origin checks, the owner-only
 // check, what is stored, accept, decline, the one 404 for every dead link,
 // the email squatter, the cap, and isolation between organizations.
 import { createHash, randomBytes } from 'node:crypto';
@@ -25,6 +25,7 @@ const EVIL_ORIGIN = 'https://evil.example';
 // 15+ characters, the minimum set in src/auth.ts. Never printed.
 const PASSWORD = 'invitations-pw-15chars';
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const DAY = 24 * 60 * 60 * 1000;
 
 const { app, pool } = await loadAppOnTestDatabase();
 const { createClient } = requireTestDatabase();
@@ -229,16 +230,33 @@ describe('create', () => {
     expect(stored.includes(token)).toBe(false);
   });
 
-  it('makes the link last exactly 24 hours', async () => {
+  it('makes the link last 7 days', async () => {
     const res = await create(alice.cookie, orgA);
     const lifetime =
       Date.parse(res.body.expiresAt) - Date.parse(res.body.createdAt);
-    expect(lifetime).toBe(24 * 60 * 60 * 1000);
+    expect(Math.abs(lifetime - 7 * DAY)).toBeLessThan(60 * 1000);
     const row = await client.query<{ seconds: number }>(
       'SELECT extract(epoch FROM expires_at - created_at)::int AS seconds FROM invitations WHERE id = $1',
       [res.body.id],
     );
-    expect(row.rows[0]!.seconds).toBe(24 * 60 * 60);
+    expect(Math.abs(row.rows[0]!.seconds - 7 * 24 * 60 * 60)).toBeLessThan(60);
+  });
+
+  it('works until 7 days are over, and is then the unknown-route 404', async () => {
+    const { id, token } = await newInvite();
+    // Moves the whole row back in time, as if it had been made this long ago.
+    const ago = (interval: string) =>
+      client.query(
+        `UPDATE invitations SET created_at = created_at - $2::interval,
+           expires_at = expires_at - $2::interval WHERE id = $1`,
+        [id, interval],
+      );
+    await ago('6 days 23 hours');
+    expect((await lookup(bob.cookie, token)).status).toBe(200);
+    await ago('2 hours');
+    const late = await lookup(bob.cookie, token);
+    expect(late.status).toBe(404);
+    expect(late.body).toEqual({ error: 'Not found' });
   });
 
   it('gives every invitation its own secret', async () => {

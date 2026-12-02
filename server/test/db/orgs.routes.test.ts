@@ -257,6 +257,8 @@ describe('create, list and view', () => {
       name: 'Alice View Org',
       role: 'owner',
       bookingSlug: null,
+      contactPhone: null,
+      contactEmail: null,
     });
   });
 
@@ -284,6 +286,8 @@ describe('create, list and view', () => {
       name: 'Alice Staffed Org',
       role: 'staff',
       bookingSlug: null,
+      contactPhone: null,
+      contactEmail: null,
     });
   });
 });

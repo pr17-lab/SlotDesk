@@ -3,7 +3,10 @@ import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { createBooking } from '../data/bookings.js';
-import { findOrganizationBySlug } from '../data/organizations.js';
+import {
+  findOrganizationBySlug,
+  type PublicOrganization,
+} from '../data/organizations.js';
 import { listResources } from '../data/resources.js';
 import { listServices } from '../data/services.js';
 import { isValidId } from '../ids.js';
@@ -55,7 +58,7 @@ declare global {
   namespace Express {
     interface Locals {
       // Set only by resolvePublicOrg; read it only in routes behind it.
-      publicOrg: { id: string; name: string };
+      publicOrg: PublicOrganization;
     }
   }
 }
@@ -94,8 +97,10 @@ publicRouter.use(requireTrustedOrigin);
 const businessRouter = Router({ mergeParams: true });
 businessRouter.use(resolvePublicOrg);
 
-// What the page needs to show: the business name, who or where to book, and
-// the services. No members, emails or bookings.
+// What the page needs to show: the business name, who or where to book, the
+// services and how to reach the business. Every field is listed by name and
+// nothing else comes from the organization's row. No members, sign-in
+// emails or bookings.
 businessRouter.get('/', async (_req: Request, res: Response): Promise<void> => {
   const org = res.locals.publicOrg;
   const [resources, services] = await Promise.all([
@@ -108,6 +113,8 @@ businessRouter.get('/', async (_req: Request, res: Response): Promise<void> => {
     services,
     // The page draws the bot check with it; null means online booking is off.
     turnstileSiteKey: config.turnstile?.siteKey ?? null,
+    contactPhone: org.contactPhone,
+    contactEmail: org.contactEmail,
   });
 });
 
@@ -147,8 +154,9 @@ businessRouter.get(
 );
 
 // Books through the same createBooking as staff, with the online rules on.
-// The answer is what the confirmation shows: no booking ID, no customer
-// details, and never the cancel secret, which the page already has.
+// The answer is what the confirmation shows, plus how to reach the business:
+// no booking ID, no customer details, and never the cancel secret, which the
+// page already has.
 //
 // The bot check runs here, before createBooking and outside its
 // transaction. Never move it inside: createBooking locks the room's row, so
@@ -227,6 +235,8 @@ businessRouter.post(
       serviceName: result.serviceName,
       resourceName: result.resourceName,
       timeZone: result.timeZone,
+      contactPhone: res.locals.publicOrg.contactPhone,
+      contactEmail: res.locals.publicOrg.contactEmail,
     });
   },
 );

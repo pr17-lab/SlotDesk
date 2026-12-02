@@ -318,7 +318,8 @@ export async function cancelBooking(
 // time.
 export const CANCEL_NOTICE_HOURS = 24;
 
-// What the cancel link shows: when and what, never who, and no IDs.
+// What the cancel link shows: when and what, how to reach the business, never
+// who booked, and no IDs.
 export type ManagedBooking = {
   businessName: string;
   serviceName: string;
@@ -328,6 +329,9 @@ export type ManagedBooking = {
   timeZone: string;
   status: 'confirmed' | 'cancelled';
   cancelBefore: Date;
+  // How to reach the business, as the owner typed it; null when not given.
+  contactPhone: string | null;
+  contactEmail: string | null;
 };
 
 // Shared by lookup and cancel. `b` is the bookings table or the rows the
@@ -335,7 +339,8 @@ export type ManagedBooking = {
 const MANAGED_COLUMNS = `o.name AS "businessName", s.name AS "serviceName",
   r.name AS "resourceName", b.starts_at AS "startsAt", b.ends_at AS "endsAt",
   r.time_zone AS "timeZone", b.status,
-  b.starts_at - make_interval(hours => $2) AS "cancelBefore"`;
+  b.starts_at - make_interval(hours => $2) AS "cancelBefore",
+  o.contact_phone AS "contactPhone", o.contact_email AS "contactEmail"`;
 const MANAGED_JOINS = `JOIN organizations o ON o.id = b.org_id
   JOIN resources r ON r.org_id = b.org_id AND r.id = b.resource_id
   JOIN services s ON s.org_id = b.org_id AND s.id = b.service_id`;

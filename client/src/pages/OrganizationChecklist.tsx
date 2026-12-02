@@ -184,6 +184,7 @@ export function Checklist({
             <div className={inlineFormStyle}>
               <BookingAddressForm
                 fetcher={booking}
+                org={org}
                 intent="booking-on"
                 defaultAddress={suggestAddress(org.name)}
                 submitLabel="Turn on"
