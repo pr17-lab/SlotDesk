@@ -49,19 +49,26 @@ export type Invitation = {
 };
 
 // An online booking as the cancel link shows it, with the link's secret.
+// Once it has started the server sends nothing about the visit.
 export type Managed = {
   token: string;
   businessName: string;
-  serviceName: string;
-  resourceName: string;
-  startsAt: string;
-  endsAt: string;
-  timeZone: string;
   status: 'confirmed' | 'cancelled';
-  cancelBefore: string;
+  bookingSlug: string | null;
   contactPhone?: string | null;
   contactEmail?: string | null;
-};
+} & (
+  | {
+      started: false;
+      serviceName: string;
+      resourceName: string;
+      startsAt: string;
+      endsAt: string;
+      timeZone: string;
+      cancelBefore: string;
+    }
+  | { started: true }
+);
 
 type Data = {
   orgs: Org[];
@@ -204,16 +211,16 @@ export function fakeApi(given: Partial<Data> = {}) {
       });
     }
 
-    // Like the server: the 404 once the booking has started, and the 409
-    // inside the last 24 hours.
+    // Like the server: the 409 for a confirmed booking that has started or
+    // is inside the last 24 hours.
     const manageMatch = /^\/api\/manage\/(lookup|cancel)$/.exec(route);
     if (manageMatch) {
       const found = data.managed.find((m) => m.token === body?.token);
-      if (!found || Date.now() >= Date.parse(found.startsAt)) {
+      if (!found) {
         return reply(404, { error: 'Not found' });
       }
       if (manageMatch[1] === 'cancel' && found.status === 'confirmed') {
-        if (Date.now() >= Date.parse(found.cancelBefore)) {
+        if (found.started || Date.now() >= Date.parse(found.cancelBefore)) {
           return reply(409, { error: 'Too late to cancel online' });
         }
         found.status = 'cancelled';

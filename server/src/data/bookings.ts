@@ -317,22 +317,35 @@ export async function cancelBooking(
 // Online cancelling closes this long before the start. Staff can cancel any
 // time.
 export const CANCEL_NOTICE_HOURS = 24;
+// The link keeps working this long after the start, then stops.
+export const MANAGE_LINK_DAYS_AFTER_START = 30;
 
-// What the cancel link shows: when and what, how to reach the business, never
-// who booked, and no IDs.
-export type ManagedBooking = {
+// The part of the answer that stays after the start: who to contact and where
+// to book again.
+type ManagedBusiness = {
   businessName: string;
+  // How to reach the business, as the owner typed it; null when not given.
+  contactPhone: string | null;
+  contactEmail: string | null;
+  // Null when the business has online booking off.
+  bookingSlug: string | null;
+  status: 'confirmed' | 'cancelled';
+};
+
+type ManagedVisit = {
   serviceName: string;
   resourceName: string;
   startsAt: Date;
   endsAt: Date;
   timeZone: string;
-  status: 'confirmed' | 'cancelled';
   cancelBefore: Date;
-  // How to reach the business, as the owner typed it; null when not given.
-  contactPhone: string | null;
-  contactEmail: string | null;
 };
+
+// What the cancel link shows: never who booked, and no IDs. Once the booking
+// has started it drops the visit too, because a service name can be sensitive
+// and the link may have been forwarded.
+export type ManagedBooking = ManagedBusiness &
+  (({ started: false } & ManagedVisit) | { started: true });
 
 // Shared by lookup and cancel. `b` is the bookings table or the rows the
 // cancel just changed. $2 is CANCEL_NOTICE_HOURS.
@@ -340,22 +353,40 @@ const MANAGED_COLUMNS = `o.name AS "businessName", s.name AS "serviceName",
   r.name AS "resourceName", b.starts_at AS "startsAt", b.ends_at AS "endsAt",
   r.time_zone AS "timeZone", b.status,
   b.starts_at - make_interval(hours => $2) AS "cancelBefore",
-  o.contact_phone AS "contactPhone", o.contact_email AS "contactEmail"`;
+  o.contact_phone AS "contactPhone", o.contact_email AS "contactEmail",
+  o.booking_slug AS "bookingSlug", b.starts_at <= now() AS started`;
 const MANAGED_JOINS = `JOIN organizations o ON o.id = b.org_id
   JOIN resources r ON r.org_id = b.org_id AND r.id = b.resource_id
   JOIN services s ON s.org_id = b.org_id AND s.id = b.service_id`;
 
-// The booking behind a cancel link, until it starts; null after that or for
-// an unknown secret. A staff booking has no hash, so no secret finds one.
+// One row of MANAGED_COLUMNS, before we know which answer it becomes.
+type ManagedRow = ManagedBusiness & ManagedVisit & { started: boolean };
+
+// The booking behind a cancel link, until 30 days after it starts; null after
+// that or for an unknown secret. A staff booking has no hash, so no secret
+// finds one. The database's clock decides whether it has started.
 export async function findByManageToken(
   token: string,
 ): Promise<ManagedBooking | null> {
-  const result = await pool.query<ManagedBooking>(
+  const result = await pool.query<ManagedRow>(
     `SELECT ${MANAGED_COLUMNS} FROM bookings b ${MANAGED_JOINS}
-     WHERE b.manage_token_hash = $1 AND b.starts_at > now()`,
-    [hashToken(token), CANCEL_NOTICE_HOURS],
+     WHERE b.manage_token_hash = $1
+       AND b.starts_at > now() - make_interval(days => $3)`,
+    [hashToken(token), CANCEL_NOTICE_HOURS, MANAGE_LINK_DAYS_AFTER_START],
   );
-  return result.rows[0] ?? null;
+  const row = result.rows[0];
+  if (row === undefined) return null;
+  if (!row.started) return { ...row, started: false };
+  // Name every field: spreading the row would send the visit too, and the
+  // type wouldn't complain.
+  return {
+    started: true,
+    businessName: row.businessName,
+    contactPhone: row.contactPhone,
+    contactEmail: row.contactEmail,
+    bookingSlug: row.bookingSlug,
+    status: row.status,
+  };
 }
 
 export type ManageCancelResult =
@@ -375,7 +406,8 @@ export type ManageCancelResult =
 export async function cancelByManageToken(
   token: string,
 ): Promise<ManageCancelResult> {
-  const result = await pool.query<ManagedBooking>(
+  // Only an upcoming booking can match, so started is false in these rows.
+  const result = await pool.query<ManagedRow & { started: false }>(
     `WITH b AS (
        UPDATE bookings SET status = 'cancelled'
        WHERE manage_token_hash = $1
