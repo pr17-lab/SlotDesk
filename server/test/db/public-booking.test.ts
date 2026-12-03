@@ -289,6 +289,8 @@ describe('free times', () => {
     expect(res.status).toBe(200);
     expect(res.body.timeZone).toBe('UTC');
     expect(res.body.slots.length).toBeGreaterThan(0);
+    // The test room is open every day.
+    expect(res.body.openWeekdays).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(res.body).toEqual(staff.body);
   });
 
@@ -299,7 +301,11 @@ describe('free times', () => {
       new Date(slot.startsAt).toISOString(),
     );
     expect(starts).not.toContain(SOON);
-    expect(Object.keys(res.body).sort()).toEqual(['slots', 'timeZone']);
+    expect(Object.keys(res.body).sort()).toEqual([
+      'openWeekdays',
+      'slots',
+      'timeZone',
+    ]);
   });
 
   it('leave out every start 30 days or more from now', async () => {
