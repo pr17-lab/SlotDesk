@@ -149,6 +149,8 @@ businessRouter.get(
       slots: freeTimes.slots.filter(
         (slot) => Date.parse(slot.startsAt) < latest,
       ),
+      // About the week as a whole, so the horizon doesn't change it.
+      openWeekdays: freeTimes.openWeekdays,
     });
   },
 );

@@ -26,6 +26,14 @@ export const availabilityQuerySchema = withDateRangeRules(
   }),
 );
 
+// openWeekdays are the weekdays with working hours (1 is Monday), so a page
+// can tell a closed day from an open one with nothing free.
+export type FreeTimes = {
+  timeZone: string;
+  slots: Slot[];
+  openWeekdays: number[];
+};
+
 // The free start times for one service on one resource of this
 // organization, or null when the resource or service isn't in it. Shared by
 // the staff route and the public page, which both pass the organization in.
@@ -38,7 +46,7 @@ export async function findFreeTimes(
   resourceId: string,
   query: z.infer<typeof availabilityQuerySchema>,
   now: Date,
-): Promise<{ timeZone: string; slots: Slot[] } | null> {
+): Promise<FreeTimes | null> {
   const { serviceId, from, to } = query;
   const resource = await getResource(orgId, resourceId);
   if (resource === null) {
@@ -67,7 +75,10 @@ export async function findFreeTimes(
     to,
     now,
   });
-  return { timeZone: resource.timeZone, slots };
+  // A day can have two windows. The query sorts by weekday, so the list
+  // stays in order.
+  const openWeekdays = [...new Set(windows.map((hours) => hours.weekday))];
+  return { timeZone: resource.timeZone, slots, openWeekdays };
 }
 
 // mergeParams, because :resourceId is in the mount path in resources.ts.
