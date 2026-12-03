@@ -6,8 +6,9 @@ import { requireTrustedOrigin } from '../middleware/origin.js';
 import { readToken } from '../tokens.js';
 
 // The customer's cancel link, under /api/manage. No session: the secret is
-// the proof, like an airline's "manage booking" link. A malformed, unknown
-// or started booking's secret gets the same 404 as an unknown route.
+// the proof, like an airline's "manage booking" link. A malformed or unknown
+// secret, or one whose booking started 30 days ago or more, gets the same 404
+// as an unknown route.
 
 export const manageRouter = Router();
 manageRouter.use(requireTrustedOrigin);

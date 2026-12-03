@@ -22,6 +22,19 @@ const tuesday: Managed = {
   cancelBefore: '2099-01-05T04:30:00.000Z',
   contactPhone: '+91 98765 43210',
   contactEmail: null,
+  bookingSlug: 'sunrise-physio',
+  started: false,
+};
+
+// The same booking once it has started.
+const past: Managed = {
+  token: SECRET,
+  businessName: 'Sunrise Physio',
+  status: 'confirmed',
+  contactPhone: '+91 98765 43210',
+  contactEmail: null,
+  bookingSlug: 'sunrise-physio',
+  started: true,
 };
 
 function open(
@@ -37,8 +50,14 @@ function open(
   return api;
 }
 
-const card = async () =>
-  within(await screen.findByRole('region', { name: 'Your booking' }));
+// The page's content, once the booking has loaded.
+const card = async () => {
+  await screen.findByRole('heading', { level: 1, name: 'Your booking' });
+  return within(screen.getByRole('main'));
+};
+const bookAgain = () =>
+  screen.queryByRole('link', { name: 'Book another time' });
+const TAKEN_PLACE = 'This booking has already taken place.';
 const dialog = () => within(screen.getByRole('dialog'));
 
 const CLOSED =
@@ -60,9 +79,7 @@ it('shows the booking, sending the secret in the body only', async () => {
   const api = open();
 
   const booking = await card();
-  expect(
-    screen.getByRole('heading', { level: 1, name: 'Sunrise Physio' }),
-  ).toBeTruthy();
+  expect(screen.getByRole('banner').textContent).toBe('Sunrise Physio');
   expect(booking.getByText('Consultation')).toBeTruthy();
   expect(booking.getByText('Dr Mehta')).toBeTruthy();
   expect(booking.getByText('Tue 6 Jan, 10:00 AM IST')).toBeTruthy();
@@ -234,3 +251,62 @@ it('says so when the business has no phone', async () => {
       .getAttribute('href'),
   ).toBe('mailto:hi@sunrise.example');
 });
+
+it('shows how to reach the business while the booking can still be cancelled', async () => {
+  open();
+
+  const booking = await card();
+  expect(booking.getByRole('button', { name: 'Cancel booking' })).toBeTruthy();
+  expect(booking.getByRole('link', { name: '+91 98765 43210' })).toBeTruthy();
+  expect(bookAgain()).toBeNull();
+});
+
+it('offers another time after cancelling, and keeps focus on the note', async () => {
+  open();
+
+  await userEvent.click(
+    (await card()).getByRole('button', { name: 'Cancel booking' }),
+  );
+  await userEvent.click(
+    dialog().getByRole('button', { name: 'Cancel booking' }),
+  );
+
+  const note = await (await card()).findByRole('status');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(bookAgain()?.getAttribute('href')).toBe('/book/sunrise-physio');
+  expect(document.activeElement).toBe(note);
+});
+
+it('says a started booking has taken place, with nothing about the visit', async () => {
+  open([past]);
+
+  const booking = await card();
+  expect(booking.getByText(TAKEN_PLACE)).toBeTruthy();
+  expect(booking.queryByText('Service')).toBeNull();
+  expect(booking.queryByText('When')).toBeNull();
+  expect(booking.queryByRole('button', { name: 'Cancel booking' })).toBeNull();
+  expect(booking.getByRole('link', { name: '+91 98765 43210' })).toBeTruthy();
+  expect(bookAgain()?.getAttribute('href')).toBe('/book/sunrise-physio');
+});
+
+it('says a started booking was cancelled, rather than that it took place', async () => {
+  open([{ ...past, status: 'cancelled' }]);
+
+  const booking = await card();
+  expect(booking.getByText('This booking is cancelled.')).toBeTruthy();
+  expect(booking.queryByText(TAKEN_PLACE)).toBeNull();
+  expect(bookAgain()).toBeTruthy();
+});
+
+it.each([
+  ['a started booking', past],
+  ['a cancelled booking', { ...tuesday, status: 'cancelled' as const }],
+])(
+  'offers no other time for %s when online booking is off',
+  async (_label, managed) => {
+    open([{ ...managed, bookingSlug: null }]);
+
+    await card();
+    expect(bookAgain()).toBeNull();
+  },
+);

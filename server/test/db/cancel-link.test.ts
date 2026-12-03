@@ -1,9 +1,10 @@
 // The customer's cancel link, through the real app on the test database. The
 // page sends a secret with each online booking; we store only its SHA-256.
-// Whoever holds the secret can look the booking up until it starts, and
-// cancel it until 24 hours before. Covers what is stored, repeats, the
-// column's rules, lookup, cancel, the cut-off, the one 404 for every link
-// that doesn't work, and the origin check.
+// Whoever holds the secret can look the booking up until 30 days after it
+// starts, and cancel it until 24 hours before. After the start the answer has
+// only the business's details. Covers what is stored, repeats, the column's
+// rules, lookup, cancel, both cut-offs, the one 404 for every link that
+// doesn't work, and the origin check.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import request from 'supertest';
@@ -164,7 +165,23 @@ const soonAnswer = (status: 'confirmed' | 'cancelled') => ({
   cancelBefore: plus(SOON, -DAY),
   contactPhone: PHONE,
   contactEmail: EMAIL,
+  bookingSlug: 'cancel-clinic',
+  started: false,
 });
+
+// What both routes answer from the start until 30 days after it: nothing
+// about the visit itself.
+const pastAnswer = (status: 'confirmed' | 'cancelled') => ({
+  started: true,
+  businessName: 'Cancel Clinic',
+  contactPhone: PHONE,
+  contactEmail: EMAIL,
+  bookingSlug: 'cancel-clinic',
+  status,
+});
+
+// For insertOnline, which counts in hours from now: negative is in the past.
+const HOURS_30_DAYS = 30 * 24;
 
 const TOO_LATE = { error: 'Too late to cancel online' };
 
@@ -429,20 +446,78 @@ describe('POST /api/manage/cancel', () => {
   });
 });
 
+describe('after the booking has started', () => {
+  it.each([
+    ['1 hour', -1],
+    ['29 days 23 hours', -(HOURS_30_DAYS - 1)],
+  ])(
+    'answers %s later with only the business details',
+    async (_label, hours) => {
+      const secret = newSecret();
+      await insertOnline(hours, secret);
+      const res = await lookup(secret);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(pastAnswer('confirmed'));
+    },
+  );
+
+  it('answers 409 to a cancel and leaves the booking confirmed', async () => {
+    const secret = newSecret();
+    const id = await insertOnline(-1, secret);
+    const res = await cancel(secret);
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual(TOO_LATE);
+    expect(await statusOf(id)).toBe('confirmed');
+  });
+
+  it.each(['lookup', 'cancel'] as const)(
+    'gives a cancelled booking the same short answer on %s',
+    async (action) => {
+      const secret = newSecret();
+      await insertOnline(-1, secret, 'cancelled');
+      const res = await manage(action, { token: secret });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(pastAnswer('cancelled'));
+    },
+  );
+});
+
+describe('the booking page address in the answer', () => {
+  const setAddress = async (bookingSlug: string | null) => {
+    const res = await asOwner('patch', `/api/orgs/${orgId}`, { bookingSlug });
+    expect(res.status).toBe(200);
+  };
+  afterEach(() => setAddress('cancel-clinic'));
+
+  it.each([
+    ['the new one after a change', 'moved-clinic'],
+    ['null once the page is off', null],
+  ])('is %s, before and after the start', async (_label, address) => {
+    const soon = newSecret();
+    await insertOnline(48, soon);
+    const past = newSecret();
+    await insertOnline(-1, past);
+    await setAddress(address);
+    expect((await lookup(soon)).body.bookingSlug).toBe(address);
+    expect((await lookup(past)).body.bookingSlug).toBe(address);
+  });
+});
+
 describe('a link that does not work', () => {
   it('gets the unknown-route 404 on lookup and cancel, whatever the reason', async () => {
     const expected = await unknownRoute();
     expect(expected.status).toBe(404);
 
-    const started = newSecret();
-    const startedId = await insertOnline(-1, started);
+    // A minute past the 30 days the link lasts after the start.
+    const expired = newSecret();
+    const expiredId = await insertOnline(-(HOURS_30_DAYS + 1 / 60), expired);
     // A staff booking can't have a hash, so no secret can reach it.
     const staff = await bookAsStaff(validBody({ startsAt: at(3, 14) }));
     expect(staff.status).toBe(201);
 
     const bodies: [string, unknown][] = [
       ['unknown', { token: newSecret() }],
-      ['already started', { token: started }],
+      ['30 days after the start', { token: expired }],
       ['malformed', { token: 'a'.repeat(42) }],
       ['not a string', { token: 42 }],
       ['empty', {}],
@@ -458,7 +533,7 @@ describe('a link that does not work', () => {
         });
       }
     }
-    expect(await statusOf(startedId)).toBe('confirmed');
+    expect(await statusOf(expiredId)).toBe('confirmed');
     expect(await statusOf(staff.body.id as string)).toBe('confirmed');
   });
 
