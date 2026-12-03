@@ -688,6 +688,109 @@ it('shows the same confirm view whether Cancel was pressed in the list or the sc
   ).toBeTruthy();
 });
 
+// ---- One dialog at a time ----
+
+// 10:00 on Monday 5 January 2099 in India. Still free after 09:00 is booked.
+const tenOClock: Slot = {
+  startsAt: '2099-01-05T04:30:00Z',
+  endsAt: '2099-01-05T05:00:00Z',
+};
+
+// Counted in the DOM, so a dialog hidden from the accessibility tree by
+// another open one is still counted.
+const dialogCount = () => document.querySelectorAll('[role="dialog"]').length;
+
+it('opens only the details after a booking was made, not the old booking form too', async () => {
+  open({ slots: [nineOClock] });
+  await fillAndBook();
+  expect(await screen.findByText('Booking confirmed')).toBeTruthy();
+  await waitFor(() => expect(dialogCount()).toBe(0));
+
+  await userEvent.click(
+    await screen.findByRole('button', {
+      name: 'Booked 9:00–9:30 AM, Ravi Kumar',
+    }),
+  );
+
+  // Counted first: a second open dialog would hide this one from the queries.
+  await waitFor(() => expect(dialogCount()).toBeGreaterThan(0));
+  expect(dialogCount()).toBe(1);
+  expect(
+    await screen.findByRole('dialog', { name: 'Booking details' }),
+  ).toBeTruthy();
+});
+
+it('opens only the booking form after a cancel, and books once', async () => {
+  const api = open({ bookings: [booking()], slots: [tenOClock] });
+  const confirm = await askToCancelFromDetails();
+  await userEvent.click(
+    within(confirm).getByRole('button', { name: 'Cancel booking' }),
+  );
+  await waitFor(() => expect(dialogCount()).toBe(0));
+  expect(await card('Schedule').findByRole('status')).toBeTruthy();
+
+  await userEvent.click(
+    await screen.findByRole('button', {
+      name: 'Book 10:00 AM on Monday 5 January',
+    }),
+  );
+
+  await waitFor(() => expect(dialogCount()).toBeGreaterThan(0));
+  expect(dialogCount()).toBe(1);
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Book 10:00 AM, Monday 5 January',
+  });
+  await userEvent.type(
+    within(dialog).getByLabelText('Customer name'),
+    'Meena Rao',
+  );
+  await userEvent.type(
+    within(dialog).getByLabelText('Customer email'),
+    'meena@example.com',
+  );
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
+  expect(await screen.findByText('Booking confirmed')).toBeTruthy();
+  expect(api.callsTo('POST', bookingsPath)).toHaveLength(1);
+});
+
+it('asks about the second booking in the list after the first was cancelled', async () => {
+  open({
+    bookings: [
+      booking(),
+      booking({
+        id: 'b2',
+        customerName: 'Meena',
+        customerEmail: 'meena@example.com',
+        startsAt: '2099-01-05T05:30:00.000Z',
+        endsAt: '2099-01-05T06:00:00.000Z',
+      }),
+    ],
+  });
+  const first = await askToCancel();
+  await userEvent.click(
+    within(first).getByRole('button', { name: 'Cancel booking' }),
+  );
+  await waitFor(() => expect(dialogCount()).toBe(0));
+  expect(
+    await card('All bookings this week').findByRole('status'),
+  ).toBeTruthy();
+
+  await userEvent.click(
+    await screen.findByRole('button', {
+      name: 'Cancel booking for Meena at 11:00 AM on Monday 5 January',
+    }),
+  );
+
+  await waitFor(() => expect(dialogCount()).toBeGreaterThan(0));
+  expect(dialogCount()).toBe(1);
+  const second = await screen.findByRole('dialog', { name: 'Cancel booking?' });
+  expect(
+    within(second).getByText(
+      'Meena, 11:00–11:30 AM IST on Monday 5 January. The time becomes free again.',
+    ),
+  ).toBeTruthy();
+});
+
 // ---- Skip links ----
 
 it('has a skip link first in the Tab order that moves focus to the page body', async () => {
