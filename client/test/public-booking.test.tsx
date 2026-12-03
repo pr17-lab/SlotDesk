@@ -52,13 +52,23 @@ function open(
   return api;
 }
 
-// One day's list of times, found by its heading.
-const day = (label: string) =>
-  within(
-    screen
-      .getByRole('heading', { level: 3, name: new RegExp(`^${label}`) })
-      .closest('li') as HTMLElement, // the heading sits inside its day's <li>
+// The page has loaded once its heading shows.
+const loaded = () =>
+  screen.findByRole('heading', { level: 1, name: 'Book a time' });
+
+const dayButtons = () =>
+  within(screen.getByRole('group', { name: 'Day' })).getAllByRole('button');
+
+// One day is shown at a time: this presses its button.
+const pickDay = (label: string) =>
+  userEvent.click(
+    within(screen.getByRole('group', { name: 'Day' })).getByRole('button', {
+      name: label,
+    }),
   );
+
+// The heading of the day on screen, like "Mon 5 JanToday".
+const shownDay = () => screen.getByRole('heading', { level: 3 }).textContent;
 
 const dialog = () => within(screen.getByRole('dialog'));
 
@@ -100,25 +110,24 @@ afterEach(() => {
 it('shows the business, its service and the free times by day', async () => {
   const api = open();
 
-  expect(
-    await screen.findByRole('heading', { level: 1, name: 'Sunrise Physio' }),
-  ).toBeTruthy();
+  expect(await loaded()).toBeTruthy();
   const service = screen.getByLabelText('Service') as HTMLSelectElement;
   expect(service.selectedOptions[0].textContent).toBe('Consultation · 30 min');
   // One resource, so nothing to choose.
   expect(screen.queryByLabelText('With')).toBeNull();
+  expect(shownDay()).toBe('Mon 5 JanToday');
   expect(
-    day('Mon 5 Jan').getByRole('button', {
-      name: 'Book 9:30 AM on Monday 5 January',
-    }),
+    screen.getByRole('button', { name: 'Book 9:30 AM on Monday 5 January' }),
   ).toBeTruthy();
+  await pickDay('Tue 6');
   expect(
-    day('Tue 6 Jan').getByRole('button', {
-      name: 'Book 10:00 AM on Tuesday 6 January',
-    }),
+    screen.getByRole('button', { name: 'Book 10:00 AM on Tuesday 6 January' }),
   ).toBeTruthy();
-  expect(day('Wed 7 Jan').getByText('No free times')).toBeTruthy();
-  expect(screen.getByText('All times are in Asia/Kolkata (IST).')).toBeTruthy();
+  await pickDay('Wed 7');
+  expect(screen.getByText('No free times for this service')).toBeTruthy();
+  expect(
+    screen.getByText('Times are in India Standard Time (IST).'),
+  ).toBeTruthy();
   expect(
     api.callsTo(
       'GET',
@@ -133,8 +142,9 @@ it('shows the business, its service and the free times by day', async () => {
 it('finds the business from a link typed in capitals', async () => {
   open({}, '/book/Sunrise-Physio');
 
+  await loaded();
   expect(
-    await screen.findByRole('heading', { level: 1, name: 'Sunrise Physio' }),
+    within(screen.getByRole('banner')).getByText('Sunrise Physio'),
   ).toBeTruthy();
 });
 
@@ -237,10 +247,10 @@ it('shows a cancel link for a booking more than 24 hours away', async () => {
   const check = fakeTurnstile();
   const api = open();
 
+  await loaded();
+  await pickDay('Tue 6');
   await userEvent.click(
-    await screen.findByRole('button', {
-      name: 'Book 10:00 AM on Tuesday 6 January',
-    }),
+    screen.getByRole('button', { name: 'Book 10:00 AM on Tuesday 6 January' }),
   );
   await screen.findByRole('dialog');
   await fillIn();
@@ -384,7 +394,7 @@ it('says so when the check cannot load', async () => {
 it('moves by week inside the 30 days and no further', async () => {
   open();
 
-  await screen.findByRole('heading', { level: 1, name: 'Sunrise Physio' });
+  await loaded();
   expect(screen.queryByRole('link', { name: 'Previous 7 days' })).toBeNull();
   const next = screen.getByRole('link', { name: 'Next 7 days' });
   expect(next.getAttribute('href')).toBe(
@@ -395,16 +405,16 @@ it('moves by week inside the 30 days and no further', async () => {
 it('shows the last week only up to the 30th day', async () => {
   open({}, '/book/sunrise-physio?from=2099-02-02');
 
-  await screen.findByRole('heading', { level: 1, name: 'Sunrise Physio' });
+  await loaded();
   expect(screen.queryByRole('link', { name: 'Next 7 days' })).toBeNull();
   expect(
     screen.getByRole('link', { name: 'Previous 7 days' }).getAttribute('href'),
   ).toBe('/book/sunrise-physio?from=2099-01-26&service=s1&with=r1');
-  expect(
-    screen
-      .getAllByRole('heading', { level: 3 })
-      .map((heading) => heading.textContent),
-  ).toEqual(['Mon 2 Feb', 'Tue 3 Feb', 'Wed 4 Feb']);
+  expect(dayButtons().map((button) => button.textContent)).toEqual([
+    'Mon 2',
+    'Tue 3',
+    'Wed 4',
+  ]);
 });
 
 it('starts today when the week in the link is out of range', async () => {
@@ -492,7 +502,7 @@ it('says the booking already went through for a 422', async () => {
 it('shows how to reach the business, with a tap-to-call link', async () => {
   open();
 
-  await screen.findByRole('heading', { level: 1, name: 'Sunrise Physio' });
+  await loaded();
   const phone = screen.getByRole('link', { name: '+91 98765 43210' });
   expect(phone.getAttribute('href')).toBe('tel:+919876543210');
   const email = screen.getByRole('link', { name: 'hello@sunrise.example' });
@@ -502,7 +512,7 @@ it('shows how to reach the business, with a tap-to-call link', async () => {
 it('says so when the business has no phone, and shows no empty email', async () => {
   open({ orgs: [{ ...business, contactPhone: null, contactEmail: null }] });
 
-  await screen.findByRole('heading', { level: 1, name: 'Sunrise Physio' });
+  await loaded();
   expect(
     screen.getByText("This business hasn't added a phone number yet."),
   ).toBeTruthy();
@@ -543,4 +553,111 @@ it('shows no contact details for an unknown link', async () => {
     screen.getAllByRole('link').map((link) => link.getAttribute('href')),
   ).toEqual(['#main', '/']);
   expect(screen.queryByText(/phone number/)).toBeNull();
+});
+
+// ---- The header and one day at a time ----
+
+it.each([
+  ['the booking page', {}, 'Book a time'],
+  ['a page not taking bookings', { services: [] }, undefined],
+])(
+  'heads %s with the business name and links nowhere in SlotDesk',
+  async (_, given, heading) => {
+    open(given);
+
+    if (heading) await loaded();
+    else await screen.findByRole('region', { name: /isn't available/ });
+    const header = within(screen.getByRole('banner'));
+    expect(header.getByText('Sunrise Physio')).toBeTruthy();
+    expect(header.queryByRole('link')).toBeNull();
+    expect(screen.queryByText('SlotDesk')).toBeNull();
+    expect(screen.getByText('Powered by SlotDesk')).toBeTruthy();
+    expect(
+      screen
+        .getAllByRole('link')
+        .filter((link) => link.getAttribute('href') === '/'),
+    ).toHaveLength(0);
+  },
+);
+
+it('starts on the first day of the week that has free times', async () => {
+  open({ slots: [tuesdayTen] });
+
+  await loaded();
+  expect(shownDay()).toBe('Tue 6 Jan');
+  expect(
+    dayButtons()
+      .filter((button) => button.getAttribute('aria-pressed') === 'true')
+      .map((button) => button.textContent),
+  ).toEqual(['Tue 6']);
+});
+
+it('starts on the first day when no day has free times', async () => {
+  open({ slots: [] });
+
+  await loaded();
+  expect(shownDay()).toBe('Mon 5 JanToday');
+});
+
+it('shows only the picked day', async () => {
+  open();
+
+  await loaded();
+  await pickDay('Tue 6');
+  expect(shownDay()).toBe('Tue 6 Jan');
+  expect(
+    screen
+      .getAllByRole('button', { name: /^Book / })
+      .map((button) => button.textContent),
+  ).toEqual(['10:00 AM']);
+});
+
+it.each([
+  ['a closed day', 'Sat 10', 'Closed'],
+  ['today with no time left', 'Mon 5', 'No more times today'],
+  ['an open day with nothing free', 'Wed 7', 'No free times for this service'],
+])('says why %s has no times', async (_, label, reason) => {
+  open({ slots: [tuesdayTen], openWeekdays: [1, 2, 3] });
+
+  await loaded();
+  await pickDay(label);
+  expect(screen.getByText(reason)).toBeTruthy();
+  // A customer can't see bookings, so the page never claims there are any.
+  expect(screen.queryByText('Fully booked')).toBeNull();
+  expect(
+    screen.queryByText('Try another day, or contact the business.') !== null,
+  ).toBe(reason === 'No free times for this service');
+});
+
+// A slot at a local time on Monday 5 January in India.
+const at = (utc: string): Slot => ({
+  startsAt: `2099-01-05T${utc}:00Z`,
+  endsAt: `2099-01-05T${utc}:00Z`,
+});
+
+const groups = () =>
+  screen.getAllByRole('heading', { level: 4 }).map((heading) => [
+    heading.textContent,
+    within(heading.parentElement as HTMLElement) // its group's wrapper
+      .getAllByRole('button')
+      .map((button) => button.textContent),
+  ]);
+
+it('groups the times into morning, afternoon and evening', async () => {
+  // 11:45 AM, 12:00 PM, 4:45 PM and 5:00 PM.
+  open({ slots: [at('06:15'), at('06:30'), at('11:15'), at('11:30')] });
+
+  await loaded();
+  expect(groups()).toEqual([
+    ['Morning', ['11:45 AM']],
+    ['Afternoon', ['12:00 PM', '4:45 PM']],
+    ['Evening', ['5:00 PM']],
+  ]);
+});
+
+it('leaves out a part of the day with no times', async () => {
+  open({ slots: [at('11:30')] });
+
+  await loaded();
+  expect(groups()).toEqual([['Evening', ['5:00 PM']]]);
 });

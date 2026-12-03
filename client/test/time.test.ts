@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { durationLabel, expiresIn, weekdayOf, zoneName } from '../src/time';
+import {
+  durationLabel,
+  emptyDayReason,
+  expiresIn,
+  weekdayOf,
+  zoneName,
+} from '../src/time';
 
 it.each([
   [5, '5 min'],
@@ -36,4 +42,37 @@ it('numbers weekdays from Monday as 1 to Sunday as 7, like working hours', () =>
 it('names a time zone in full words', () => {
   expect(zoneName('Asia/Kolkata')).toBe('India Standard Time');
   expect(zoneName('UTC')).toBe('Coordinated Universal Time');
+});
+
+// Open Monday to Friday; today is Wednesday 7 January 2099.
+it.each([
+  ['a closed day, even today', '2099-01-10', '2099-01-10', false, 'Closed'],
+  ['a closed past day', '2099-01-04', '2099-01-07', true, 'Closed'],
+  ['a past open day', '2099-01-06', '2099-01-07', true, 'Already passed'],
+  [
+    'today, booked or not',
+    '2099-01-07',
+    '2099-01-07',
+    true,
+    'No more times today',
+  ],
+  [
+    'a later day with bookings',
+    '2099-01-08',
+    '2099-01-07',
+    true,
+    'Fully booked',
+  ],
+  [
+    'a later day with no bookings',
+    '2099-01-08',
+    '2099-01-07',
+    false,
+    'No free times for this service',
+  ],
+])('says why %s has no free time', (_, day, today, hasBookings, reason) => {
+  const openWeekdays = [1, 2, 3, 4, 5];
+  expect(emptyDayReason({ day, today, openWeekdays, hasBookings })).toBe(
+    reason,
+  );
 });
