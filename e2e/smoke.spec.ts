@@ -99,6 +99,9 @@ test('a customer can book online, cancel with the link, and staff see it', async
   );
   await expect(cancelled).toBeVisible();
   await expect(cancelled).toBeFocused();
+  await expect(
+    manage.getByRole('link', { name: 'Book another time' }),
+  ).toBeVisible();
   await customer.close();
 
   // Staff see the booking, made online and now cancelled. The business has
