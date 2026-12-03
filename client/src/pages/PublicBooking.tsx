@@ -20,9 +20,12 @@ import { Page } from '../Page';
 import {
   addDays,
   dayLabel,
+  emptyDayReason,
   localDate,
+  localMinutes,
   localTime,
   zoneAbbreviation,
+  zoneName,
 } from '../time';
 import { loadTurnstile } from '../turnstile';
 import {
@@ -65,6 +68,13 @@ type Booked = {
   contactEmail: string | null;
 };
 
+// The parts of a day, each ending before this many minutes after midnight.
+const DAY_PARTS = [
+  { name: 'Morning', from: 0, before: 12 * 60 },
+  { name: 'Afternoon', from: 12 * 60, before: 17 * 60 },
+  { name: 'Evening', from: 17 * 60, before: 24 * 60 },
+];
+
 // The server takes online bookings up to 30 days ahead.
 const HORIZON_DAYS = 30;
 
@@ -96,7 +106,11 @@ export async function publicBookingLoader({
   } catch (error) {
     // Unknown and turned-off links get the same 404.
     if (error instanceof ApiError && error.status === 404) {
-      return { available: false as const, contact: null };
+      return {
+        available: false as const,
+        name: undefined,
+        contact: null,
+      };
     }
     throw error;
   }
@@ -111,6 +125,7 @@ export async function publicBookingLoader({
   if (!page.turnstileSiteKey || !resource || !service) {
     return {
       available: false as const,
+      name: page.name,
       contact: { phone: page.contactPhone, email: page.contactEmail },
     };
   }
@@ -119,7 +134,10 @@ export async function publicBookingLoader({
   const lastDay = addDays(today, HORIZON_DAYS);
   const from = firstDay(search.get('from'), today, lastDay);
   const to = addDays(from, 6) < lastDay ? addDays(from, 6) : lastDay;
-  const { slots } = await api<{ slots: Slot[] }>(
+  const { slots, openWeekdays } = await api<{
+    slots: Slot[];
+    openWeekdays: number[];
+  }>(
     `${pageApi(slug)}/resources/${resource.id}/availability?` +
       new URLSearchParams({ serviceId: service.id, from, to }),
   );
@@ -130,6 +148,7 @@ export async function publicBookingLoader({
     resource,
     service,
     slots,
+    openWeekdays,
     today,
     from,
     to,
@@ -405,14 +424,16 @@ function YouAreBooked({
   );
 }
 
-// `contact` is null when the link is unknown, so no business is known.
+// Both are missing when the link is unknown, so no business is known.
 function Unavailable({
+  name,
   contact,
 }: {
+  name: string | undefined;
   contact: { phone: string | null; email: string | null } | null;
 }) {
   return (
-    <Page>
+    <Page brand={name}>
       <Card title="Online booking isn't available">
         <p className="text-muted-foreground mt-2">
           This page isn't taking bookings right now. Contact the business to
@@ -430,7 +451,9 @@ function Unavailable({
 
 export function PublicBooking() {
   const data = useLoaderData<typeof publicBookingLoader>();
-  if (!data.available) return <Unavailable contact={data.contact} />;
+  if (!data.available) {
+    return <Unavailable name={data.name} contact={data.contact} />;
+  }
   return <BookingPage {...data} />;
 }
 
@@ -440,6 +463,7 @@ function BookingPage({
   resource,
   service,
   slots,
+  openWeekdays,
   today,
   from,
   to,
@@ -472,10 +496,33 @@ function BookingPage({
   ).filter((day) => day <= lastDay);
   const daySlots = (day: string) =>
     slots.filter((slot) => localDate(slot.startsAt, timeZone) === day);
+  const freeDays = new Set(
+    slots.map((slot) => localDate(slot.startsAt, timeZone)),
+  );
+  // One day at a time. Until one is picked, it is the first with a free time.
+  const [picked, setPicked] = useState<string | null>(null);
+  const shownDay =
+    picked && days.includes(picked)
+      ? picked
+      : (days.find((day) => freeDays.has(day)) ?? days[0]);
+  const free = daySlots(shownDay).map((slot) => ({
+    slot,
+    minutes: localMinutes(slot.startsAt, timeZone),
+  }));
+  // The page can't see bookings, so it never says a day is fully booked.
+  const reason =
+    free.length === 0
+      ? emptyDayReason({
+          day: shownDay,
+          today,
+          openWeekdays,
+          hasBookings: false,
+        })
+      : undefined;
 
   return (
-    <Page>
-      <h1 className="text-3xl font-semibold tracking-tight">{page.name}</h1>
+    <Page brand={page.name}>
+      <h1 className="text-3xl font-semibold tracking-tight">Book a time</h1>
       <p className="text-muted-foreground mt-1">
         Pick a time that suits you. No account needed.
       </p>
@@ -541,7 +588,7 @@ function BookingPage({
               <div>
                 <p className="font-medium">{`${dayLabel(from)} to ${dayLabel(to)}`}</p>
                 <p className="text-muted-foreground text-sm">
-                  {`All times are in ${timeZone} (${zoneAbbreviation(new Date(), timeZone)}).`}
+                  {`Times are in ${zoneName(timeZone)} (${zoneAbbreviation(new Date(), timeZone)}).`}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -558,46 +605,80 @@ function BookingPage({
               </div>
             </div>
 
-            <ol className="mt-4 space-y-4">
+            <div
+              role="group"
+              aria-label="Day"
+              className="mt-4 grid grid-cols-7 gap-1"
+            >
               {days.map((day) => {
-                const free = daySlots(day);
+                const on = day === shownDay;
+                // Muted, but still pressable: the day says why it is empty.
+                const quiet = freeDays.has(day) ? '' : 'text-muted-foreground';
+                const [weekday, date] = dayLabel(day).split(' ');
                 return (
-                  <li key={day}>
-                    <h3 className="flex items-center gap-2 text-sm font-semibold">
-                      {dayLabel(day)}
-                      {day === today && (
-                        <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-medium">
-                          Today
-                        </span>
-                      )}
-                    </h3>
-                    {free.length === 0 ? (
-                      <p className="text-muted-foreground mt-1 text-sm">
-                        No free times
-                      </p>
-                    ) : (
-                      <ul className="mt-2 flex flex-wrap gap-2">
-                        {free.map((slot) => (
-                          <li key={slot.startsAt}>
-                            <button
-                              type="button"
-                              aria-label={`Book ${localTime(slot.startsAt, timeZone)} on ${dayLabel(day, true)}`}
-                              onClick={() => {
-                                setChosen(slot);
-                                setAttempt(attempt + 1);
-                              }}
-                              className={`bg-accent text-primary hover:bg-primary hover:text-primary-foreground min-w-20 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${focusStyle}`}
-                            >
-                              {localTime(slot.startsAt, timeZone)}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
+                  <Button
+                    key={day}
+                    type="button"
+                    variant={on ? 'default' : 'outline'}
+                    aria-pressed={on}
+                    onClick={() => setPicked(day)}
+                    // Two lines on a phone: "Wed 16" is wider than its button.
+                    className={`min-h-11 flex-col gap-0 px-0 text-xs sm:flex-row sm:gap-1 ${on ? '' : `border-input ${quiet}`}`}
+                  >
+                    <span>{weekday}</span> <span>{date}</span>
+                  </Button>
                 );
               })}
-            </ol>
+            </div>
+
+            <h3 className="mt-4 flex items-center gap-2 text-sm font-semibold">
+              {dayLabel(shownDay)}
+              {shownDay === today && (
+                <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-medium">
+                  Today
+                </span>
+              )}
+            </h3>
+            {reason ? (
+              <div className="text-muted-foreground mt-1 text-sm">
+                <p>{reason}</p>
+                {reason === 'No free times for this service' && (
+                  <p>Try another day, or contact the business.</p>
+                )}
+              </div>
+            ) : (
+              DAY_PARTS.map((part) => {
+                const times = free.filter(
+                  ({ minutes }) =>
+                    minutes >= part.from && minutes < part.before,
+                );
+                if (times.length === 0) return null;
+                return (
+                  <div key={part.name} className="mt-3">
+                    <h4 className="text-muted-foreground text-sm">
+                      {part.name}
+                    </h4>
+                    <ul className="mt-2 flex flex-wrap gap-2">
+                      {times.map(({ slot }) => (
+                        <li key={slot.startsAt}>
+                          <button
+                            type="button"
+                            aria-label={`Book ${localTime(slot.startsAt, timeZone)} on ${dayLabel(shownDay, true)}`}
+                            onClick={() => {
+                              setChosen(slot);
+                              setAttempt(attempt + 1);
+                            }}
+                            className={`bg-accent text-primary hover:bg-primary hover:text-primary-foreground min-h-11 min-w-20 rounded-lg px-3 text-sm font-medium transition-colors ${focusStyle}`}
+                          >
+                            {localTime(slot.startsAt, timeZone)}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })
+            )}
           </Card>
         )}
       </div>

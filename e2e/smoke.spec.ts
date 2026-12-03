@@ -57,8 +57,10 @@ test('a customer can book online, cancel with the link, and staff see it', async
   const customer = await browser.newContext();
   const shop = await customer.newPage();
   await shop.goto(`/book/${link}`);
+  // The business name heads the page.
+  await expect(shop.getByRole('banner')).toContainText('Example Clinic');
   await expect(
-    shop.getByRole('heading', { name: 'Example Clinic' }),
+    shop.getByRole('heading', { name: 'Book a time' }),
   ).toBeVisible();
   await expect(shop.getByRole('link', { name: PHONE })).toBeVisible();
   // A week ahead, so the booking is more than 24 hours away and gets a
