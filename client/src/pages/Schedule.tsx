@@ -18,11 +18,11 @@ import type { Booking, Service, Slot } from '../api';
 import {
   addDays,
   dayLabel,
+  emptyDayReason,
   localDate,
   localMinutes,
   localTime,
   timeRange,
-  weekdayOf,
   zoneAbbreviation,
 } from '../time';
 import {
@@ -242,16 +242,14 @@ export function Schedule({
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
   );
 
-  // Why a day with no free time has none. The first rule that fits wins.
-  const openWeekdays = new Set(windows.map((window) => window.weekday));
+  // A day with a free time needs no reason. Without one, anything left on it
+  // is a booking.
+  const openWeekdays = windows.map((window) => window.weekday);
   function reasonFor(day: string, dayIndex: number) {
     const entries = dayItems[dayIndex];
     if (entries.some((item) => !item.booking)) return undefined;
-    if (!openWeekdays.has(weekdayOf(day))) return 'Closed';
-    if (day < today) return 'Already passed';
-    if (day === today) return 'No more times today';
-    if (entries.length > 0) return 'Fully booked';
-    return 'No free times for this service';
+    const hasBookings = entries.length > 0;
+    return emptyDayReason({ day, today, openWeekdays, hasBookings });
   }
 
   // One row for each distinct local start time. The server steps from the
