@@ -213,7 +213,11 @@ describe('slots', () => {
   it('returns the time zone and the three Monday slots', async () => {
     const res = await get(alice.cookie, orgA, main);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ timeZone: 'Asia/Kolkata', slots: THREE_SLOTS });
+    expect(res.body).toEqual({
+      timeZone: 'Asia/Kolkata',
+      slots: THREE_SLOTS,
+      openWeekdays: [1],
+    });
   });
 
   it('returns the same three slots over a whole week', async () => {
@@ -225,7 +229,11 @@ describe('slots', () => {
   it('returns no slots for a resource with no hours', async () => {
     const res = await get(alice.cookie, orgA, empty);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ timeZone: 'Asia/Kolkata', slots: [] });
+    expect(res.body).toEqual({
+      timeZone: 'Asia/Kolkata',
+      slots: [],
+      openWeekdays: [],
+    });
   });
 
   // 2020-01-06 is a Monday in the past. This fails if the route ignores the
@@ -242,7 +250,77 @@ describe('slots', () => {
   it('gives staff (Bob) the same slots', async () => {
     const res = await get(bob.cookie, orgA, main);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ timeZone: 'Asia/Kolkata', slots: THREE_SLOTS });
+    expect(res.body).toEqual({
+      timeZone: 'Asia/Kolkata',
+      slots: THREE_SLOTS,
+      openWeekdays: [1],
+    });
+  });
+});
+
+describe('open weekdays', () => {
+  // A new resource of org A with these hours, so the shared ones stay as the
+  // other cases expect them.
+  async function resourceWithHours(
+    name: string,
+    windows: Array<{
+      weekday: number;
+      startMinute: number;
+      endMinute: number;
+    }>,
+  ): Promise<string> {
+    const id = await createResource(alice.cookie, orgA, name, null);
+    const hours = await request(app)
+      .put(`/api/orgs/${orgA}/resources/${id}/working-hours`)
+      .set('Origin', TRUSTED_ORIGIN)
+      .set('Cookie', alice.cookie)
+      .send({ windows });
+    expect(hours.status).toBe(200);
+    return id;
+  }
+
+  it('lists Monday to Friday in order, whatever day is asked for', async () => {
+    const weekdays = await resourceWithHours(
+      'Weekdays',
+      [5, 3, 1, 4, 2].map((weekday) => ({
+        weekday,
+        startMinute: 540,
+        endMinute: 1020,
+      })),
+    );
+    // 2099-01-10 is a Saturday: no slots, but the week is still listed.
+    const res = await get(alice.cookie, orgA, weekdays, {
+      from: '2099-01-10',
+      to: '2099-01-10',
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.slots).toEqual([]);
+    expect(res.body.openWeekdays).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('lists a day with two windows once', async () => {
+    const split = await resourceWithHours('Split day', [
+      { weekday: 1, startMinute: 540, endMinute: 600 },
+      { weekday: 1, startMinute: 840, endMinute: 900 },
+    ]);
+    const res = await get(alice.cookie, orgA, split);
+    expect(res.status).toBe(200);
+    expect(res.body.openWeekdays).toEqual([1]);
+  });
+
+  // The case the field exists for: open, but nothing free.
+  it('keeps a fully booked day in the list', async () => {
+    await insertBooking(
+      orgA,
+      main,
+      '2099-01-05T03:30:00Z',
+      '2099-01-05T04:30:00Z',
+      'confirmed',
+    );
+    const res = await get(alice.cookie, orgA, main);
+    expect(res.status).toBe(200);
+    expect(res.body.slots).toEqual([]);
+    expect(res.body.openWeekdays).toEqual([1]);
   });
 });
 
