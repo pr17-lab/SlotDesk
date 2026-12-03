@@ -7,9 +7,13 @@ import { focusStyle, LogoMark, SkipLink } from './ui';
 export function Page({
   children,
   wide = false,
+  brand,
 }: {
   children: ReactNode;
   wide?: boolean;
+  // A business's own page: its name heads the page and nothing links to
+  // SlotDesk, which would send a customer to the staff sign-in.
+  brand?: string;
 }) {
   const width = wide ? 'max-w-4xl' : 'max-w-2xl';
   // Undefined when the root loader failed, null when signed out.
@@ -37,13 +41,19 @@ export function Page({
       <header className="border-border bg-card border-b">
         {/* As wide as the widest page, so it doesn't jump between pages. */}
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <Link
-            to="/"
-            className={`font-heading text-foreground flex items-center gap-2 rounded-lg text-lg font-semibold ${focusStyle}`}
-          >
-            <LogoMark />
-            SlotDesk
-          </Link>
+          {brand ? (
+            <span className="font-heading min-w-0 text-lg font-semibold break-words">
+              {brand}
+            </span>
+          ) : (
+            <Link
+              to="/"
+              className={`font-heading text-foreground flex items-center gap-2 rounded-lg text-lg font-semibold ${focusStyle}`}
+            >
+              <LogoMark />
+              SlotDesk
+            </Link>
+          )}
           {session && (
             <div className="flex min-w-0 items-center gap-3">
               <span className="text-muted-foreground hidden truncate text-sm sm:block">
@@ -65,6 +75,11 @@ export function Page({
       >
         {children}
       </main>
+      {brand && (
+        <footer className="text-muted-foreground pb-6 text-center text-xs">
+          Powered by SlotDesk
+        </footer>
+      )}
     </div>
   );
 }

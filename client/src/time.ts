@@ -104,6 +104,26 @@ export function weekdayOf(date: string) {
   return day === 0 ? 7 : day;
 }
 
+// Why a day with no free time has none. The first rule that fits wins. Only a
+// caller that can see the day's bookings may say it has some.
+export function emptyDayReason({
+  day,
+  today,
+  openWeekdays,
+  hasBookings,
+}: {
+  day: string;
+  today: string;
+  openWeekdays: number[];
+  hasBookings: boolean;
+}) {
+  if (!openWeekdays.includes(weekdayOf(day))) return 'Closed';
+  if (day < today) return 'Already passed';
+  if (day === today) return 'No more times today';
+  if (hasBookings) return 'Fully booked';
+  return 'No free times for this service';
+}
+
 // "30 min", "1 h", "1 h 30 min".
 export function durationLabel(minutes: number) {
   const hours = Math.floor(minutes / 60);

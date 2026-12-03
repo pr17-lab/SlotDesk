@@ -72,6 +72,8 @@ type Data = {
   windowsByResource: Record<string, Window[]>;
   bookings: Booking[];
   slots: Slot[];
+  // The weekdays availability says are open: 1 is Monday.
+  openWeekdays: number[];
   members: Member[];
   invitations: Invitation[];
   managed: Managed[];
@@ -94,6 +96,7 @@ export function fakeApi(given: Partial<Data> = {}) {
     windowsByResource: given.windowsByResource ?? {},
     bookings: given.bookings ?? [],
     slots: given.slots ?? [],
+    openWeekdays: given.openWeekdays ?? [1, 2, 3, 4, 5],
     members: given.members ?? [],
     invitations: given.invitations ?? [],
     managed: given.managed ?? [],
@@ -161,7 +164,12 @@ export function fakeApi(given: Partial<Data> = {}) {
       if (publicMatch[3]) {
         const resource = data.resources.find((r) => r.id === publicMatch[3]);
         if (!resource) return reply(404, { error: 'Not found' });
-        return reply(200, { timeZone: resource.timeZone, slots: data.slots });
+        const { slots, openWeekdays } = data;
+        return reply(200, {
+          timeZone: resource.timeZone,
+          slots,
+          openWeekdays,
+        });
       }
       const service = data.services.find((s) => s.id === body.serviceId);
       const resource = data.resources.find((r) => r.id === body.resourceId);
@@ -392,7 +400,8 @@ export function fakeApi(given: Partial<Data> = {}) {
       return reply(200, resource);
     }
     if (resourceMatch[2] === '/availability') {
-      return reply(200, { timeZone: resource.timeZone, slots: data.slots });
+      const { slots, openWeekdays } = data;
+      return reply(200, { timeZone: resource.timeZone, slots, openWeekdays });
     }
     if (method === 'PUT') data.windows = body.windows;
     return reply(200, {
