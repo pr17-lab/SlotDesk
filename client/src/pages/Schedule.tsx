@@ -40,6 +40,10 @@ import type { resourceAction } from './Resource';
 // A free slot or a confirmed booking, placed in one day's column.
 type Item = { startsAt: string; endsAt: string; booking?: Booking };
 
+// The dialog that is open, if any.
+type OpenDialog =
+  { kind: 'book'; slot: Slot } | { kind: 'details'; booking: Booking };
+
 // Where an item sits in the grid. From `md` up, these CSS variables place it
 // in its day's column and its time's row; below `md` they do nothing.
 function cell(column: number, row: number, span?: number) {
@@ -156,8 +160,11 @@ export function Schedule({
   to: string;
   today: string;
 }) {
-  const [chosen, setChosen] = useState<Slot | null>(null);
-  const [details, setDetails] = useState<Booking | null>(null);
+  // One value, so two dialogs can never be open together. A dialog is hidden
+  // while a notice shows, and the notice only goes away when the next dialog
+  // opens, which replaces this value. A button that dismisses the notice would
+  // bring the old dialog back: it must clear this value too.
+  const [dialog, setDialog] = useState<OpenDialog | null>(null);
   // A new key for every opened dialog, so it never starts with the last
   // result. Booking and cancelling are two fetchers, each with its own notice.
   const [attempt, setAttempt] = useState(0);
@@ -413,7 +420,12 @@ export function Schedule({
                         <button
                           type="button"
                           onClick={() => {
-                            setDetails(item.booking ?? null);
+                            if (item.booking) {
+                              setDialog({
+                                kind: 'details',
+                                booking: item.booking,
+                              });
+                            }
                             setAttempt(attempt + 1);
                           }}
                           className={`bg-primary text-primary-foreground hover:bg-primary/90 flex-1 rounded-lg px-1.5 py-1 text-left text-sm shadow-sm transition-colors ${focusStyle}`}
@@ -442,7 +454,7 @@ export function Schedule({
                           type="button"
                           aria-label={`Book ${localTime(item.startsAt, timeZone)} on ${dayLabel(day, true)}`}
                           onClick={() => {
-                            setChosen(item);
+                            setDialog({ kind: 'book', slot: item });
                             setAttempt(attempt + 1);
                           }}
                           className={`bg-card border-border text-primary hover:border-primary hover:ring-primary w-full rounded-lg border px-2 py-1 text-sm font-medium transition-colors hover:ring-1 ${focusStyle}`}
@@ -465,22 +477,26 @@ export function Schedule({
         })}
       </ol>
 
-      {chosen && !notice && (
+      {dialog?.kind === 'book' && !notice && (
         <BookDialog
-          slot={chosen}
+          key={attempt}
+          slot={dialog.slot}
           service={service}
           timeZone={timeZone}
           fetcher={fetcher}
-          onClose={() => setChosen(null)}
+          onClose={() => setDialog(null)}
         />
       )}
-      {details && !notice && (
+      {dialog?.kind === 'details' && !notice && (
         <BookingDialog
-          booking={details}
-          service={services.find((item) => item.id === details.serviceId)}
+          key={attempt}
+          booking={dialog.booking}
+          service={services.find(
+            (item) => item.id === dialog.booking.serviceId,
+          )}
           timeZone={timeZone}
           fetcher={cancelFetcher}
-          onClose={() => setDetails(null)}
+          onClose={() => setDialog(null)}
         />
       )}
     </ScheduleSection>
