@@ -306,6 +306,7 @@ export function Organization() {
         <Today
           orgId={org.id}
           rooms={rooms}
+          services={services}
           now={now}
           isOwner={isOwner}
           solidLink={!showChecklist}

@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Link, useFetcher } from 'react-router';
 import { buttonVariants } from '@/components/ui/button';
+import type { Service } from '../api';
 import { TimeZonePicker } from '../TimeZonePicker';
 import { durationLabel, localDate, localTime, weekdayOf } from '../time';
 import {
@@ -50,13 +51,18 @@ function openMinutes(room: Room, weekday: number) {
     );
 }
 
+// How many of a room's coming bookings are listed; the schedule has the rest.
+const SHOWN = 5;
+
 function TodayRow({
   orgId,
   room,
+  services,
   now,
 }: {
   orgId: string;
   room: Room;
+  services: Service[];
   now: number;
 }) {
   const weekday = weekdayOf(localDate(new Date(now), room.timeZone));
@@ -70,16 +76,29 @@ function TodayRow({
       (Date.parse(booking.endsAt) - Date.parse(booking.startsAt)) / 60000,
     0,
   );
-  // The server lists bookings oldest first, so the first that has not ended.
-  const next = confirmed.find((booking) => Date.parse(booking.endsAt) > now);
+  // Those that have not ended; the server lists bookings oldest first.
+  const coming = confirmed.filter(
+    (booking) => Date.parse(booking.endsAt) > now,
+  );
+  const more = coming.length - SHOWN;
+  // "1:00 PM · Asha Rao · Consultation"
+  const describe = (booking: Room['bookings'][number]) =>
+    [
+      localTime(booking.startsAt, room.timeZone),
+      booking.customerName,
+      services.find((service) => service.id === booking.serviceId)?.name,
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
-  let line = 'No more bookings today';
+  // Why there is nothing to list, or null when there are bookings to show.
+  let message: string | null = null;
   if (room.windows.length === 0) {
-    line = 'No working hours yet. Set them to start taking bookings.';
+    message = 'No working hours yet. Set them to start taking bookings.';
   } else if (open === 0) {
-    line = 'Closed today';
-  } else if (next) {
-    line = `Next: ${localTime(next.startsAt, room.timeZone)}, ${next.customerName}`;
+    message = 'Closed today';
+  } else if (coming.length === 0) {
+    message = 'No more bookings today';
   }
 
   return (
@@ -91,7 +110,18 @@ function TodayRow({
         >
           {room.name}
         </Link>
-        <p className="text-muted-foreground text-sm">{line}</p>
+        {message ? (
+          <p className="text-muted-foreground text-sm">{message}</p>
+        ) : (
+          <ul className="text-sm wrap-break-word">
+            {coming.slice(0, SHOWN).map((booking) => (
+              <li key={booking.id}>{describe(booking)}</li>
+            ))}
+          </ul>
+        )}
+        {!message && more > 0 && (
+          <p className="text-muted-foreground text-sm">{`and ${more} more`}</p>
+        )}
         {open > 0 && (
           <p className="text-muted-foreground text-sm">
             {`${durationLabel(booked)} booked of ${durationLabel(open)}`}
@@ -105,18 +135,20 @@ function TodayRow({
   );
 }
 
-// One row per room or staff member: what is next today and how full the day
-// is. With a single room and setup done, "Open schedule" is the page's one
+// One row per room or staff member: who is still coming today and how full the
+// day is. With a single room and setup done, "Open schedule" is the page's one
 // solid button.
 export function Today({
   orgId,
   rooms,
+  services,
   now,
   isOwner,
   solidLink,
 }: {
   orgId: string;
   rooms: Room[];
+  services: Service[];
   now: number;
   isOwner: boolean;
   solidLink: boolean;
@@ -147,7 +179,13 @@ export function Today({
       ) : (
         <ul className="divide-border mt-4 divide-y">
           {rooms.map((room) => (
-            <TodayRow key={room.id} orgId={orgId} room={room} now={now} />
+            <TodayRow
+              key={room.id}
+              orgId={orgId}
+              room={room}
+              services={services}
+              now={now}
+            />
           ))}
         </ul>
       )}
