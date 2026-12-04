@@ -194,7 +194,9 @@ export async function publicBookingAction({
         serviceId: String(form.get('serviceId')),
         startsAt: String(form.get('startsAt')),
         customerName,
-        customerEmail: String(form.get('customerEmail')),
+        customerPhone: String(form.get('customerPhone')),
+        // Left out of the request when empty.
+        customerEmail: String(form.get('customerEmail')) || undefined,
         turnstileToken,
         manageToken,
       },
@@ -259,6 +261,7 @@ function BotCheck({
 }
 
 function BookDialog({
+  business,
   slot,
   service,
   resource,
@@ -267,6 +270,7 @@ function BookDialog({
   fetcher,
   onClose,
 }: {
+  business: string;
   slot: Slot;
   service: Service;
   resource: Resource;
@@ -322,10 +326,18 @@ function BookDialog({
           autoFocus
         />
         <TextField
-          label="Your email"
+          label="Phone number"
+          name="customerPhone"
+          type="tel"
+          required
+          maxLength={20}
+          autoComplete="tel"
+          hint={`So ${business} can reach you about this booking.`}
+        />
+        <TextField
+          label="Email (optional)"
           name="customerEmail"
           type="email"
-          required
           maxLength={254}
           autoComplete="email"
         />
@@ -685,6 +697,7 @@ function BookingPage({
 
       {chosen && !booked && (
         <BookDialog
+          business={page.name}
           slot={chosen}
           service={service}
           resource={resource}

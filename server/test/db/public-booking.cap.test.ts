@@ -100,6 +100,7 @@ const body = (n: number, resourceId = roomA, serviceId = serviceA) => ({
   serviceId,
   startsAt: start(n),
   customerName: 'Online Customer',
+  customerPhone: '98765 43210',
   customerEmail: 'online@example.com',
 });
 
@@ -288,6 +289,7 @@ describe('two requests at the same moment', () => {
               serviceId: serviceA,
               startsAt: start(n),
               customerName: 'Racer',
+              customerPhone: '98765 43210',
               customerEmail: 'racer@example.com',
             },
             new Date(),

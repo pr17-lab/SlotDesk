@@ -173,10 +173,9 @@ describe('saving the details', () => {
 describe('the phone check', () => {
   it.each([
     ['a plain number', '9876543210'],
-    ['an international number', '+91 98765 43210'],
-    ['brackets and a dash', '(022) 555-0123'],
-    ['exactly 7 digits', '555 0123'],
-    ['exactly 20 characters', '+91 (98765) 43210-12'],
+    ['a number with the country code', '+91 98765 43210'],
+    ['a landline with brackets and a dash', '(011) 2345-6789'],
+    ['exactly 20 characters', '+91  (98765)   43210'],
   ])('accepts %s', async (_label, phone) => {
     const res = await owner({ contactPhone: phone });
     expect(res.status).toBe(200);
@@ -184,7 +183,8 @@ describe('the phone check', () => {
   });
 
   it.each([
-    ['6 digits', '555 012'],
+    ['7 digits', '555 0123'],
+    ['a number from another country', '+1 555 123 4567'],
     ['letters', '98765 abcde 4321'],
     ['a dot', '98765.43210'],
     ['21 characters', '+91 (98765) 43210-123'],
@@ -199,6 +199,17 @@ describe('the phone check', () => {
     expect(res.body.details).toHaveLength(1);
     expect(res.body.details[0].path).toBe('contactPhone');
     expect((await stored()).contact_phone).toBeNull();
+  });
+
+  it('says what a phone number has to look like', async () => {
+    const res = await owner({ contactPhone: '555 0123' });
+    expect(res.body.details).toEqual([
+      {
+        path: 'contactPhone',
+        message:
+          'Enter a 10-digit Indian phone number. For a landline, include the area code.',
+      },
+    ]);
   });
 
   it('counts digits, not characters', async () => {

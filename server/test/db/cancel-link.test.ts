@@ -88,6 +88,7 @@ const validBody = (extra: Record<string, unknown> = {}) => ({
   serviceId,
   startsAt: SOON,
   customerName: 'Online Customer',
+  customerPhone: '98765 43210',
   customerEmail: 'online@example.com',
   ...extra,
 });

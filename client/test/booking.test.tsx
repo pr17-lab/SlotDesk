@@ -31,6 +31,7 @@ function booking(changes: Partial<Booking> = {}): Booking {
     endsAt: '2099-01-05T04:00:00.000Z',
     status: 'confirmed',
     customerName: 'Ravi',
+    customerPhone: '98765 43210',
     customerEmail: 'ravi@example.com',
     createdAt: '2099-01-01T00:00:00.000Z',
     ...changes,
@@ -254,7 +255,11 @@ async function fillAndBook() {
     'Ravi Kumar',
   );
   await userEvent.type(
-    within(dialog).getByLabelText('Customer email'),
+    within(dialog).getByLabelText('Phone number'),
+    '98765 43210',
+  );
+  await userEvent.type(
+    within(dialog).getByLabelText('Email (optional)'),
     'ravi@example.com',
   );
   await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
@@ -275,12 +280,82 @@ it('books the slot with the exact startsAt and shows the block', async () => {
     serviceId: 's1',
     startsAt: '2099-01-05T03:30:00Z',
     customerName: 'Ravi Kumar',
+    customerPhone: '98765 43210',
     customerEmail: 'ravi@example.com',
   });
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(
     await card('Schedule').findByText('Booked 9:00–9:30 AM, Ravi Kumar'),
   ).toBeTruthy();
+});
+
+it('asks for a phone, and an email only if there is one', async () => {
+  open({ slots: [nineOClock] });
+  await userEvent.click(
+    await screen.findByRole('button', {
+      name: 'Book 9:00 AM on Monday 5 January',
+    }),
+  );
+  const dialog = await screen.findByRole('dialog');
+
+  const phone = within(dialog).getByLabelText(
+    'Phone number',
+  ) as HTMLInputElement;
+  expect(phone.type).toBe('tel');
+  expect(phone.required).toBe(true);
+  expect(phone.maxLength).toBe(20);
+  const email = within(dialog).getByLabelText(
+    'Email (optional)',
+  ) as HTMLInputElement;
+  expect(email.type).toBe('email');
+  expect(email.required).toBe(false);
+});
+
+it('leaves an empty email out of the request', async () => {
+  const api = open({ slots: [nineOClock] });
+  await userEvent.click(
+    await screen.findByRole('button', {
+      name: 'Book 9:00 AM on Monday 5 January',
+    }),
+  );
+  const dialog = await screen.findByRole('dialog');
+  await userEvent.type(
+    within(dialog).getByLabelText('Customer name'),
+    'Ravi Kumar',
+  );
+  await userEvent.type(
+    within(dialog).getByLabelText('Phone number'),
+    '98765 43210',
+  );
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
+
+  expect(await screen.findByText('Booking confirmed')).toBeTruthy();
+  expect(api.callsTo('POST', bookingsPath)[0].body).not.toHaveProperty(
+    'customerEmail',
+  );
+});
+
+it('shows only the email of a booking made before phones were asked for', async () => {
+  open({ bookings: [booking({ customerPhone: null })] });
+
+  await screen.findByRole('heading', { name: 'Consultation room' });
+  const [row] = card('All bookings this week').getAllByRole('listitem');
+  expect(within(row).getByText('ravi@example.com')).toBeTruthy();
+  expect(within(row).queryByRole('link')).toBeNull();
+  const dialog = await openDetails();
+  expect(within(dialog).getByText('ravi@example.com')).toBeTruthy();
+  expect(within(dialog).queryByRole('link')).toBeNull();
+});
+
+it('shows no email line for a booking with only a phone', async () => {
+  open({ bookings: [booking({ customerEmail: null })] });
+
+  const dialog = await openDetails();
+
+  expect(
+    within(dialog).getByRole('link', { name: '98765 43210' }),
+  ).toBeTruthy();
+  expect(within(dialog).queryByText(/@/)).toBeNull();
 });
 
 it('disables the button and says Booking… while the request runs', async () => {
@@ -361,6 +436,7 @@ it('lists confirmed and cancelled bookings, with Cancel on confirmed only', asyn
   );
   expect(within(first).getByText('Mon 5 Jan, 9:00–9:30 AM IST')).toBeTruthy();
   expect(within(first).getByText('Ravi')).toBeTruthy();
+  expect(within(first).getByRole('link', { name: '98765 43210' })).toBeTruthy();
   expect(within(first).getByText('ravi@example.com')).toBeTruthy();
   expect(within(first).getByText('Consultation')).toBeTruthy();
   expect(within(first).getByText('Confirmed')).toBeTruthy();
@@ -572,6 +648,11 @@ it('opens the details of a booked block: time, customer, email and service', asy
 
   expect(within(dialog).getByText('Mon 5 Jan, 9:00–9:30 AM IST')).toBeTruthy();
   expect(within(dialog).getByText('Ravi')).toBeTruthy();
+  expect(
+    within(dialog)
+      .getByRole('link', { name: '98765 43210' })
+      .getAttribute('href'),
+  ).toBe('tel:9876543210');
   expect(within(dialog).getByText('ravi@example.com')).toBeTruthy();
   expect(within(dialog).getByText('Consultation')).toBeTruthy();
   expect(within(dialog).queryByText('Online')).toBeNull();
@@ -745,7 +826,11 @@ it('opens only the booking form after a cancel, and books once', async () => {
     'Meena Rao',
   );
   await userEvent.type(
-    within(dialog).getByLabelText('Customer email'),
+    within(dialog).getByLabelText('Phone number'),
+    '98765 43210',
+  );
+  await userEvent.type(
+    within(dialog).getByLabelText('Email (optional)'),
     'meena@example.com',
   );
   await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
