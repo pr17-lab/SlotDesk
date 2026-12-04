@@ -11,6 +11,7 @@ import {
 import { getResource } from '../data/resources.js';
 import { isValidId } from '../ids.js';
 import { notFoundHandler, sendValidationError } from '../middleware/errors.js';
+import { phoneSchema } from '../phone.js';
 import { localDate, withDateRangeRules } from './date-range.js';
 
 // Body IDs get the same check as URL IDs, but a bad one is a 400 here
@@ -42,7 +43,9 @@ export const createBookingSchema = z.strictObject({
   serviceId: idSchema,
   startsAt: startsAtSchema,
   customerName: z.string().trim().min(1).max(100),
-  customerEmail: customerEmailSchema,
+  customerPhone: phoneSchema,
+  // Left out or null means the customer gave no email.
+  customerEmail: customerEmailSchema.nullable().optional(),
 });
 
 // resourceId is required because from and to are local dates in that

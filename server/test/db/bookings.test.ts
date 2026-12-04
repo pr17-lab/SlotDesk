@@ -22,6 +22,7 @@ import {
 } from './helpers/auth-app.js';
 import {
   connectAndVerify,
+  expectError,
   requireTestDatabase,
   truncateTables,
 } from './helpers/db-guard.js';
@@ -93,6 +94,7 @@ const validBody = (extra: Record<string, unknown> = {}) => ({
   serviceId: serviceA,
   startsAt: NINE,
   customerName: 'Guest Customer',
+  customerPhone: '98765 43210',
   customerEmail: 'guest@example.com',
   ...extra,
 });
@@ -189,6 +191,7 @@ describe('creating a booking', () => {
       endsAt: '2099-01-05T04:00:00.000Z',
       status: 'confirmed',
       customerName: 'Guest Customer',
+      customerPhone: '98765 43210',
       customerEmail: 'guest@example.com',
       source: 'staff',
       createdAt: expect.any(String),
@@ -207,7 +210,7 @@ describe('creating a booking', () => {
     expect(res.status).toBe(201);
     const row = await client.query(
       `SELECT org_id, resource_id, service_id, starts_at, ends_at, status,
-         customer_name, customer_email
+         customer_name, customer_phone, customer_email
        FROM bookings WHERE id = $1`,
       [res.body.id],
     );
@@ -220,6 +223,7 @@ describe('creating a booking', () => {
         ends_at: new Date('2099-01-05T04:00:00Z'),
         status: 'confirmed',
         customer_name: 'Guest Customer',
+        customer_phone: '98765 43210',
         customer_email: 'guest@example.com',
       },
     ]);
@@ -492,6 +496,112 @@ describe('400: validation', () => {
       }),
     );
     expect(res.status).toBe(201);
+  });
+});
+
+describe('the customer phone and email', () => {
+  const get = (path: string) =>
+    request(app)
+      .get(`/api/orgs/${orgA}/bookings${path}`)
+      .set('Cookie', alice.cookie);
+
+  // Straight into the table, for what the database itself allows.
+  const insertRow = (phone: string | null, email: string | null) =>
+    client.query<{ id: string }>(
+      `INSERT INTO bookings
+         (org_id, resource_id, service_id, starts_at, ends_at, customer_name,
+          customer_phone, customer_email)
+       VALUES ($1, $2, $3, '2099-01-05T03:30:00Z', '2099-01-05T04:00:00Z',
+         'Row', $4, $5)
+       RETURNING id`,
+      [orgA, resourceA, serviceA, phone, email],
+    );
+
+  it.each([
+    ['a missing phone', undefined, 'Enter a phone number'],
+    ['a null phone', null, 'Enter a phone number'],
+    ['an empty phone', '', 'Enter a phone number'],
+    [
+      'a phone that is not Indian',
+      '+1 555 123 4567',
+      'Enter a 10-digit Indian phone number. For a landline, include the area code.',
+    ],
+  ])('refuses %s', async (_label, customerPhone, message) => {
+    const res = await post(alice.cookie, orgA, validBody({ customerPhone }));
+    expect(res.status).toBe(400);
+    expect(res.body.details).toEqual([{ path: 'customerPhone', message }]);
+    expect(await countBookings()).toBe(0);
+  });
+
+  it('books with a phone and no email, trimming the phone', async () => {
+    const res = await post(
+      alice.cookie,
+      orgA,
+      validBody({
+        customerPhone: '  +91 98765 43210 ',
+        customerEmail: undefined,
+      }),
+    );
+    expect(res.status).toBe(201);
+    expect(res.body.customerPhone).toBe('+91 98765 43210');
+    expect(res.body.customerEmail).toBeNull();
+    const row = await client.query(
+      'SELECT customer_phone, customer_email FROM bookings',
+    );
+    expect(row.rows).toEqual([
+      { customer_phone: '+91 98765 43210', customer_email: null },
+    ]);
+  });
+
+  it('takes a null email as no email', async () => {
+    const res = await post(
+      alice.cookie,
+      orgA,
+      validBody({ customerEmail: null }),
+    );
+    expect(res.status).toBe(201);
+    expect(res.body.customerEmail).toBeNull();
+  });
+
+  it('shows the phone in the list and on one booking', async () => {
+    const made = await post(alice.cookie, orgA, validBody());
+    const list = await get(
+      `?resourceId=${resourceA}&from=2099-01-05&to=2099-01-05`,
+    );
+    const one = await get(`/${made.body.id}`);
+    expect(list.body[0].customerPhone).toBe('98765 43210');
+    expect(one.body.customerPhone).toBe('98765 43210');
+  });
+
+  // A booking made before phones existed.
+  it('lists a booking with only an email, and still cancels it', async () => {
+    const row = await insertRow(null, 'old@example.com');
+    const list = await get(
+      `?resourceId=${resourceA}&from=2099-01-05&to=2099-01-05`,
+    );
+    expect(list.body[0].customerPhone).toBeNull();
+    expect(list.body[0].customerEmail).toBe('old@example.com');
+    const cancelled = await request(app)
+      .post(`/api/orgs/${orgA}/bookings/${row.rows[0]!.id}/cancel`)
+      .set('Origin', TRUSTED_ORIGIN)
+      .set('Cookie', alice.cookie);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.status).toBe('cancelled');
+  });
+
+  it('refuses a row with no way to reach the customer (23514)', async () => {
+    const err = await expectError(() => insertRow(null, null));
+    expect(err.code).toBe('23514');
+    expect(err.constraint).toBe('bookings_customer_contact_check');
+  });
+
+  it('refuses an empty or 21-character phone in the table (23514)', async () => {
+    for (const phone of ['', '1'.repeat(21)]) {
+      const err = await expectError(() => insertRow(phone, null));
+      expect(err.code).toBe('23514');
+      expect(err.constraint).toBe('bookings_customer_phone_check');
+    }
+    await insertRow('1'.repeat(20), null);
   });
 });
 

@@ -246,6 +246,7 @@ describe('two copies of one online booking at once', () => {
           serviceId,
           startsAt: at(3, round),
           customerName: 'Race Customer',
+          customerPhone: '98765 43210',
           customerEmail: 'race@example.com',
           turnstileToken: TEST_TOKEN,
           manageToken: secret,

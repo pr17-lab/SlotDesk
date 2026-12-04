@@ -12,6 +12,7 @@ import { requireMembership } from '../middleware/membership.js';
 import { requireTrustedOrigin } from '../middleware/origin.js';
 import { requireOwner } from '../middleware/role.js';
 import { requireSession } from '../middleware/session.js';
+import { phoneSchema } from '../phone.js';
 import { bookingsRouter, customerEmailSchema } from './bookings.js';
 import { orgInvitationsRouter } from './invitations.js';
 import { membersRouter } from './members.js';
@@ -22,37 +23,13 @@ import { servicesRouter } from './services.js';
 
 const createOrgSchema = z.object({ name: z.string().trim().min(1).max(100) });
 
-// The phone is a loose check: customers type numbers in many shapes. At most
-// 20 characters, only digits, spaces and + - ( ), and at least 7 digits (the
-// digits are counted, not the characters). One message per phone, the first
-// problem found.
-const PHONE_CHARACTERS = /^[0-9 +\-()]+$/;
-
-const phoneProblem = (phone: string): string | null => {
-  if (phone === '') return 'Enter a phone number';
-  if (phone.length > 20) return 'Use at most 20 characters';
-  if (!PHONE_CHARACTERS.test(phone)) {
-    return 'Use only digits, spaces and + - ( )';
-  }
-  if (phone.replace(/\D/g, '').length < 7) return 'Use at least 7 digits';
-  return null;
-};
-
-const contactPhoneSchema = z
-  .string()
-  .trim()
-  .superRefine((phone, ctx) => {
-    const problem = phoneProblem(phone);
-    if (problem !== null) ctx.addIssue({ code: 'custom', message: problem });
-  });
-
 // Each key is optional and a key left out stays as it is. null turns the
 // booking page off, or clears a contact detail. Strict, so nothing else can
 // be changed through this route yet.
 const updateOrgSchema = z
   .strictObject({
     bookingSlug: bookingSlugSchema.nullable().optional(),
-    contactPhone: contactPhoneSchema.nullable().optional(),
+    contactPhone: phoneSchema.nullable().optional(),
     contactEmail: customerEmailSchema.nullable().optional(),
   })
   .refine((changes) => Object.keys(changes).length > 0, {

@@ -16,7 +16,9 @@ export type Booking = {
   endsAt: Date;
   status: 'confirmed' | 'cancelled';
   customerName: string;
-  customerEmail: string;
+  // Null on bookings made before phones were asked for.
+  customerPhone: string | null;
+  customerEmail: string | null;
   // Who made it: staff, or a customer on the public booking page.
   source: 'staff' | 'public';
   createdAt: Date;
@@ -27,8 +29,8 @@ export type Booking = {
 // without them PostgreSQL would return "resourceid", "startsat" and so on.
 const BOOKING_COLUMNS = `id, resource_id AS "resourceId", service_id AS "serviceId",
   starts_at AS "startsAt", ends_at AS "endsAt", status,
-  customer_name AS "customerName", customer_email AS "customerEmail",
-  source, created_at AS "createdAt"`;
+  customer_name AS "customerName", customer_phone AS "customerPhone",
+  customer_email AS "customerEmail", source, created_at AS "createdAt"`;
 
 // The route answers each failure differently: 404 for a resource or service
 // not in this organization, 400 for a start that isn't offered, 429 when the
@@ -85,7 +87,8 @@ export async function createBooking(
     serviceId: string;
     startsAt: string;
     customerName: string;
-    customerEmail: string;
+    customerPhone: string;
+    customerEmail?: string | null;
     idempotencyKey?: string;
     manageToken?: string;
   },
@@ -180,8 +183,8 @@ export async function createBooking(
     // start plus the service's duration.
     const inserted = await client.query<Booking>(
       `INSERT INTO bookings
-         (org_id, resource_id, service_id, starts_at, ends_at, customer_name, customer_email, source, idempotency_key, manage_token_hash)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         (org_id, resource_id, service_id, starts_at, ends_at, customer_name, customer_phone, customer_email, source, idempotency_key, manage_token_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING ${BOOKING_COLUMNS}`,
       [
         orgId,
@@ -190,7 +193,8 @@ export async function createBooking(
         slot.startsAt,
         slot.endsAt,
         request.customerName,
-        request.customerEmail,
+        request.customerPhone,
+        request.customerEmail ?? null,
         online === undefined ? 'staff' : 'public',
         request.idempotencyKey ?? null,
         request.manageToken === undefined
@@ -217,7 +221,8 @@ function sameRequest(
     serviceId: string;
     startsAt: string;
     customerName: string;
-    customerEmail: string;
+    customerPhone: string;
+    customerEmail?: string | null;
   },
   byStaff: boolean,
 ): boolean {
@@ -226,7 +231,9 @@ function sameRequest(
     booking.serviceId === request.serviceId &&
     booking.startsAt.getTime() === Date.parse(request.startsAt) &&
     booking.customerName === request.customerName &&
-    booking.customerEmail === request.customerEmail &&
+    booking.customerPhone === request.customerPhone &&
+    // No email is NULL when stored and may be left out of a request.
+    (booking.customerEmail ?? null) === (request.customerEmail ?? null) &&
     booking.source === (byStaff ? 'staff' : 'public')
   );
 }
