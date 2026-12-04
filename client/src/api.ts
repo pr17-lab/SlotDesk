@@ -111,7 +111,9 @@ export type Booking = {
   endsAt: string;
   status: 'confirmed' | 'cancelled';
   customerName: string;
-  customerEmail: string;
+  // Null on a booking made before phones were asked for.
+  customerPhone: string | null;
+  customerEmail: string | null;
   // 'public' when the customer booked on the online booking page.
   source: 'staff' | 'public';
 };

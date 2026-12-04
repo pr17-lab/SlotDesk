@@ -139,6 +139,7 @@ const validBody = (extra: Record<string, unknown> = {}) => ({
   serviceId: serviceA,
   startsAt: SOON,
   customerName: 'Online Customer',
+  customerPhone: '98765 43210',
   customerEmail: 'online@example.com',
   ...extra,
 });
@@ -391,12 +392,13 @@ describe('booking', () => {
       'sunrise-physio',
       validBody({
         customerName: '  Online Customer ',
+        customerPhone: ' 98765 43210 ',
         customerEmail: ' online@example.com ',
       }),
     );
     const rows = await client.query(
       `SELECT org_id, resource_id, service_id, status, source,
-         customer_name, customer_email
+         customer_name, customer_phone, customer_email
        FROM bookings`,
     );
     expect(rows.rows).toEqual([
@@ -407,8 +409,24 @@ describe('booking', () => {
         status: 'confirmed',
         source: 'public',
         customer_name: 'Online Customer',
+        customer_phone: '98765 43210',
         customer_email: 'online@example.com',
       },
+    ]);
+  });
+
+  // The 201 test above compares the whole body, so the phone is not in it.
+  it('books with a phone and no email', async () => {
+    const res = await book(
+      'sunrise-physio',
+      validBody({ customerEmail: undefined }),
+    );
+    expect(res.status).toBe(201);
+    const rows = await client.query(
+      'SELECT customer_phone, customer_email FROM bookings',
+    );
+    expect(rows.rows).toEqual([
+      { customer_phone: '98765 43210', customer_email: null },
     ]);
   });
 
@@ -520,7 +538,12 @@ describe('booking', () => {
 
   it.each([
     ['an unknown key', { orgId: '1' }, ''],
-    ['a missing email', { customerEmail: undefined }, 'customerEmail'],
+    ['a missing phone', { customerPhone: undefined }, 'customerPhone'],
+    [
+      'a phone that is not Indian',
+      { customerPhone: '+1 555 123 4567' },
+      'customerPhone',
+    ],
     ['a bad email', { customerEmail: 'not-an-email' }, 'customerEmail'],
     ['an empty name', { customerName: '  ' }, 'customerName'],
     ['a start without an offset', { startsAt: '2099-01-05T10:00' }, 'startsAt'],

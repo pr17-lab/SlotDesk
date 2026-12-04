@@ -169,7 +169,9 @@ async function bookSlot(orgId: string, resourceId: string, form: FormData) {
         serviceId: String(form.get('serviceId')),
         startsAt: String(form.get('startsAt')),
         customerName: String(form.get('customerName')),
-        customerEmail: String(form.get('customerEmail')),
+        customerPhone: String(form.get('customerPhone')),
+        // Left out of the request when empty.
+        customerEmail: String(form.get('customerEmail')) || undefined,
       },
       headers: { 'Idempotency-Key': `"${String(form.get('idempotencyKey'))}"` },
     });

@@ -83,8 +83,9 @@ async function chooseNine() {
 
 async function fillIn() {
   await userEvent.type(dialog().getByLabelText('Your name'), 'Meera');
+  await userEvent.type(dialog().getByLabelText('Phone number'), '98765 43210');
   await userEvent.type(
-    dialog().getByLabelText('Your email'),
+    dialog().getByLabelText('Email (optional)'),
     'meera@example.com',
   );
 }
@@ -213,6 +214,7 @@ it('books a time and shows what was booked', async () => {
     serviceId: 's1',
     startsAt: '2099-01-05T03:30:00Z',
     customerName: 'Meera',
+    customerPhone: '98765 43210',
     customerEmail: 'meera@example.com',
     turnstileToken: 'token-1',
     manageToken: expect.stringMatching(secretPattern),
@@ -660,4 +662,37 @@ it('leaves out a part of the day with no times', async () => {
 
   await loaded();
   expect(groups()).toEqual([['Evening', ['5:00 PM']]]);
+});
+
+it('asks for a phone with a reason, and an email only if there is one', async () => {
+  fakeTurnstile();
+  open();
+  await chooseNine();
+
+  const phone = dialog().getByLabelText('Phone number') as HTMLInputElement;
+  expect(phone.type).toBe('tel');
+  expect(phone.autocomplete).toBe('tel');
+  expect(phone.required).toBe(true);
+  expect(phone.maxLength).toBe(20);
+  expect(
+    document.getElementById(phone.getAttribute('aria-describedby')!)
+      ?.textContent,
+  ).toBe('So Sunrise Physio can reach you about this booking.');
+  const email = dialog().getByLabelText('Email (optional)') as HTMLInputElement;
+  expect(email.type).toBe('email');
+  expect(email.autocomplete).toBe('email');
+  expect(email.required).toBe(false);
+});
+
+it('leaves an empty email out of an online booking', async () => {
+  const check = fakeTurnstile();
+  const api = open();
+  await chooseNine();
+  await userEvent.type(dialog().getByLabelText('Your name'), 'Meera');
+  await userEvent.type(dialog().getByLabelText('Phone number'), '98765 43210');
+  check.pass('token-1');
+  await userEvent.click(dialog().getByRole('button', { name: 'Book' }));
+
+  await screen.findByRole('region', { name: "You're booked" });
+  expect(posts(api)[0].body).not.toHaveProperty('customerEmail');
 });

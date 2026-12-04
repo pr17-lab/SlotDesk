@@ -25,7 +25,9 @@ export type Booking = {
   endsAt: string;
   status: 'confirmed' | 'cancelled';
   customerName: string;
-  customerEmail: string;
+  // Null on a booking made before phones were asked for.
+  customerPhone: string | null;
+  customerEmail: string | null;
   source?: 'staff' | 'public';
   createdAt: string;
 };
@@ -195,7 +197,8 @@ export function fakeApi(given: Partial<Data> = {}) {
         endsAt,
         status: 'confirmed',
         customerName: body.customerName,
-        customerEmail: body.customerEmail,
+        customerPhone: body.customerPhone,
+        customerEmail: body.customerEmail ?? null,
         source: 'public',
         createdAt: '2099-01-01T00:00:00.000Z',
       });
@@ -381,7 +384,8 @@ export function fakeApi(given: Partial<Data> = {}) {
         endsAt,
         status: 'confirmed',
         customerName: body.customerName,
-        customerEmail: body.customerEmail,
+        customerPhone: body.customerPhone,
+        customerEmail: body.customerEmail ?? null,
         source: 'staff',
         createdAt: '2099-01-01T00:00:00.000Z',
       };

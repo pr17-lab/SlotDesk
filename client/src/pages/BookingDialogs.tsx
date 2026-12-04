@@ -10,7 +10,7 @@ import {
   timeRange,
   zoneAbbreviation,
 } from '../time';
-import { Badge, FormMessage, Modal, SecondaryButton } from '../ui';
+import { Badge, FormMessage, Modal, SecondaryButton, focusStyle } from '../ui';
 import type { resourceAction } from './Resource';
 
 // "Monday 5 January", "Mon 5 Jan", "9:00–9:30 AM", "9:00 AM" and "IST" for one
@@ -24,6 +24,27 @@ export function when(booking: Booking, timeZone: string) {
     start: localTime(booking.startsAt, timeZone),
     zone: zoneAbbreviation(booking.startsAt, timeZone),
   };
+}
+
+// How to reach the customer: the phone as a link to call, and the email if
+// there is one. A booking made before phones has only the email.
+export function CustomerContact({ booking }: { booking: Booking }) {
+  const { customerPhone: phone, customerEmail: email } = booking;
+  return (
+    <>
+      {phone && (
+        <p className="text-sm">
+          <a
+            href={`tel:${phone.replace(/[^\d+]/g, '')}`}
+            className={`text-primary underline underline-offset-4 ${focusStyle}`}
+          >
+            {phone}
+          </a>
+        </p>
+      )}
+      {email && <p className="text-muted-foreground text-sm">{email}</p>}
+    </>
+  );
 }
 
 // One dialog for a booking, from the schedule or from the list. The schedule
@@ -77,7 +98,7 @@ export function BookingDialog({
         {`${time.shortDay}, ${time.range} ${time.zone}`}
       </p>
       <p className="mt-1">{booking.customerName}</p>
-      <p className="text-muted-foreground text-sm">{booking.customerEmail}</p>
+      <CustomerContact booking={booking} />
       <p className="text-muted-foreground mt-1 flex items-center gap-2 text-sm">
         {service?.name ?? 'Unknown service'}
         {booking.source === 'public' && <Badge>Online</Badge>}

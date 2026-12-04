@@ -46,6 +46,7 @@ function bookingAt(
     endsAt: india(day, time, 30),
     status: 'confirmed',
     customerName: 'Ravi',
+    customerPhone: '98765 43210',
     customerEmail: 'ravi@example.com',
     createdAt: '2099-01-01T00:00:00.000Z',
     ...changes,
@@ -116,7 +117,11 @@ async function fillAndBook() {
     'Ravi Kumar',
   );
   await userEvent.type(
-    within(dialog).getByLabelText('Customer email'),
+    within(dialog).getByLabelText('Phone number'),
+    '98765 43210',
+  );
+  await userEvent.type(
+    within(dialog).getByLabelText('Email (optional)'),
     'ravi@example.com',
   );
   await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));

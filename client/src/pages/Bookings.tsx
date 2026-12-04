@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useFetcher } from 'react-router';
 import type { Booking, Service } from '../api';
 import { Badge, FormMessage, Section, SecondaryButton } from '../ui';
-import { BookingDialog, when } from './BookingDialogs';
+import { BookingDialog, CustomerContact, when } from './BookingDialogs';
 import type { resourceAction } from './Resource';
 
 export function Bookings({
@@ -46,9 +46,7 @@ export function Bookings({
                     {`${time.shortDay}, ${time.range} ${time.zone}`}
                   </p>
                   <p>{booking.customerName}</p>
-                  <p className="text-muted-foreground text-sm">
-                    {booking.customerEmail}
-                  </p>
+                  <CustomerContact booking={booking} />
                   <p className="text-muted-foreground text-sm">
                     {service?.name ?? 'Unknown service'}
                   </p>

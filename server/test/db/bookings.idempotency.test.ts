@@ -118,6 +118,7 @@ const validBody = (extra: Record<string, unknown> = {}) => ({
   serviceId: serviceA,
   startsAt: SOON,
   customerName: 'Retry Customer',
+  customerPhone: '98765 43210',
   customerEmail: 'retry@example.com',
   ...extra,
 });
@@ -316,6 +317,8 @@ describe('staff bookings with a key', () => {
     ['start', () => ({ startsAt: at(2, 11) })],
     ['name', () => ({ customerName: 'Someone Else' })],
     ['email', () => ({ customerEmail: 'other@example.com' })],
+    ['phone', () => ({ customerPhone: '91234 56789' })],
+    ['email being left out', () => ({ customerEmail: undefined })],
   ])(
     'answers 422 when the %s differs, and books nothing',
     async (_label, change) => {
@@ -324,6 +327,29 @@ describe('staff bookings with a key', () => {
       const res = await asStaff(validBody(change()), quoted(key));
       expect(res.status).toBe(422);
       expect(res.body).toEqual(KEY_REUSED);
+      expect(await countBookings()).toBe(1);
+    },
+  );
+
+  it.each([
+    ['left out both times', undefined, undefined],
+    ['left out, then null', undefined, null],
+    ['null, then left out', null, undefined],
+  ])(
+    'answers a repeat with the same booking, email %s',
+    async (_label, firstEmail, secondEmail) => {
+      const key = randomUUID();
+      const first = await asStaff(
+        validBody({ customerEmail: firstEmail }),
+        quoted(key),
+      );
+      const second = await asStaff(
+        validBody({ customerEmail: secondEmail }),
+        quoted(key),
+      );
+      expect(first.status).toBe(201);
+      expect(second.status).toBe(201);
+      expect(second.body.id).toBe(first.body.id);
       expect(await countBookings()).toBe(1);
     },
   );
@@ -407,6 +433,7 @@ describe('staff bookings with a key', () => {
       serviceId: serviceA,
       startsAt: SOON,
       customerName: 'Retry Customer',
+      customerPhone: '98765 43210',
       customerEmail: 'retry@example.com',
     };
     const first = await createBooking(

@@ -50,6 +50,7 @@ function booking(
     endsAt,
     status,
     customerName,
+    customerPhone: '98765 43210',
     customerEmail: 'x@example.com',
     createdAt: '2099-01-01T00:00:00.000Z',
   };
@@ -1185,7 +1186,13 @@ it("shows the server's message about the phone", async () => {
   const api = fakeApi(setUp);
   api.failNext('PATCH', '/api/orgs/o1', 400, {
     error: 'Bad Request',
-    details: [{ path: 'contactPhone', message: 'Use at least 7 digits' }],
+    details: [
+      {
+        path: 'contactPhone',
+        message:
+          'Enter a 10-digit Indian phone number. For a landline, include the area code.',
+      },
+    ],
   });
   const user = userEvent.setup();
   open();
@@ -1195,7 +1202,7 @@ it("shows the server's message about the phone", async () => {
   await user.click(within(box).getByRole('button', { name: 'Turn on' }));
 
   expect((await within(box).findByRole('alert')).textContent).toBe(
-    'Use at least 7 digits',
+    'Enter a 10-digit Indian phone number. For a landline, include the area code.',
   );
 });
 

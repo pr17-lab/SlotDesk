@@ -146,6 +146,7 @@ async function fireRound(starts: string[]): Promise<Answer[]> {
         serviceId,
         startsAt,
         customerName: 'Race Guest',
+        customerPhone: '98765 43210',
         customerEmail: 'race-guest@example.com',
       }),
     }).then(async (res) => {

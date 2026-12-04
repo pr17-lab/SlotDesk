@@ -117,10 +117,16 @@ function BookDialog({
           autoFocus
         />
         <TextField
-          label="Customer email"
+          label="Phone number"
+          name="customerPhone"
+          type="tel"
+          required
+          maxLength={20}
+        />
+        <TextField
+          label="Email (optional)"
           name="customerEmail"
           type="email"
-          required
           maxLength={254}
         />
         <FormMessage result={fetcher.data} />

@@ -14,7 +14,8 @@ test('staff can sign up, create an example business and book a slot', async ({
     .click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Customer name').fill('Asha Rao');
-  await dialog.getByLabel('Customer email').fill('asha@example.com');
+  await dialog.getByLabel('Phone number').fill('98765 43210');
+  await dialog.getByLabel('Email (optional)').fill('asha@example.com');
   await dialog.getByRole('button', { name: 'Book', exact: true }).click();
 
   await expect(page.getByText('Booking confirmed')).toBeVisible();
@@ -72,7 +73,8 @@ test('a customer can book online, cancel with the link, and staff see it', async
     .click();
   const dialog = shop.getByRole('dialog');
   await dialog.getByLabel('Your name').fill('Pat Lee');
-  await dialog.getByLabel('Your email').fill('pat@example.com');
+  await dialog.getByLabel('Phone number').fill('98765 43210');
+  await dialog.getByLabel('Email (optional)').fill('pat@example.com');
 
   // The widget takes a moment to pass. Until it does, the page only says
   // "Please complete the check first" and sends nothing, so click again.

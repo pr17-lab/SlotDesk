@@ -93,6 +93,7 @@ async function book(
       serviceId,
       startsAt: NINE,
       customerName: 'Guest Customer',
+      customerPhone: '98765 43210',
       customerEmail: 'guest@example.com',
     });
   expect(res.status).toBe(201);
