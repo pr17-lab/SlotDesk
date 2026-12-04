@@ -14,6 +14,11 @@ import { Badge as ShadcnBadge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
@@ -55,21 +60,36 @@ export function SkipLink({
 type TextFieldProps = ComponentProps<'input'> & {
   label: string;
   hint?: string;
+  // Fixed text shown inside the field, before what is typed.
+  prefixText?: string;
 };
 
-export function TextField({ label, hint, ...inputProps }: TextFieldProps) {
+export function TextField({
+  label,
+  hint,
+  prefixText,
+  ...inputProps
+}: TextFieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const props = {
+    id,
+    'aria-describedby': hint ? hintId : undefined,
+    ...inputProps,
+  };
 
   return (
     <div>
       <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        aria-describedby={hint ? hintId : undefined}
-        className="mt-1"
-        {...inputProps}
-      />
+      {prefixText ? (
+        <InputGroup className="mt-1">
+          {/* Hidden from screen readers: the label and hint say what this is. */}
+          <InputGroupAddon aria-hidden="true">{prefixText}</InputGroupAddon>
+          <InputGroupInput {...props} />
+        </InputGroup>
+      ) : (
+        <Input className="mt-1" {...props} />
+      )}
       {hint && (
         <p id={hintId} className="text-muted-foreground mt-1 text-sm">
           {hint}
@@ -259,20 +279,33 @@ export function SecondaryButton({
 // still be copied by hand if the browser refuses.
 export function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
   return (
-    <SecondaryButton
-      type="button"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setCopied(true);
-        } catch {
-          // The field can still be copied by hand.
-        }
-      }}
-    >
-      {copied ? 'Copied' : 'Copy link'}
-    </SecondaryButton>
+    <>
+      {/* A changed button label isn't reliably read out; this is. It is always
+          there, and before the button so spacing around the button is kept. */}
+      <span role="status" className="sr-only">
+        {copied ? 'Link copied' : ''}
+      </span>
+      <SecondaryButton
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+          } catch {
+            // The field can still be copied by hand.
+          }
+        }}
+      >
+        {copied ? 'Copied' : 'Copy link'}
+      </SecondaryButton>
+    </>
   );
 }
 
