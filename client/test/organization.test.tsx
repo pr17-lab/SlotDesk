@@ -1,4 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -358,7 +365,7 @@ it('never shows staff the checklist, and says what is missing', async () => {
 
 // ---- Today ----
 
-it('shows each room with its next booking and how full the day is', async () => {
+it('shows each room with who is coming and how full the day is', async () => {
   fakeApi({ ...setUp, bookings: today });
   open();
 
@@ -366,7 +373,8 @@ it('shows each room with its next booking and how full the day is', async () => 
     'li',
   )!;
   // The finished and the cancelled booking are skipped.
-  expect(within(row).getByText('Next: 1:00 PM, Asha Rao')).toBeTruthy();
+  expect(within(row).getByText('1:00 PM · Asha Rao · Check-up')).toBeTruthy();
+  expect(within(row).queryByText(/Priya|Dev/)).toBeNull();
   // 30 minutes (finished) plus 90 minutes, of nine open hours.
   expect(within(row).getByText('2 h booked of 9 h')).toBeTruthy();
 });
@@ -401,6 +409,46 @@ it('says why a room has nothing next', async () => {
   ).toBeTruthy();
   // Only an open day says how full it is.
   expect(within(await rowOf('Room 2')).queryByText(/booked of/)).toBeNull();
+});
+
+it('lists the first five still to come, oldest first, and counts the rest', async () => {
+  // Seven half-hour bookings from 12:30 PM in India.
+  const start = Date.parse('2099-01-05T07:00:00Z');
+  const at = (halfHours: number) =>
+    new Date(start + halfHours * 30 * 60000).toISOString();
+  const seven = [0, 1, 2, 3, 4, 5, 6].map((n) =>
+    booking(`b${n}`, at(n), at(n + 1), `Guest ${n + 1}`),
+  );
+  fakeApi({ ...setUp, bookings: seven });
+  open();
+
+  const row = (await screen.findByRole('link', { name: 'Room 1' })).closest(
+    'li',
+  )!;
+  expect(
+    within(row)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual([
+    '12:30 PM · Guest 1 · Check-up',
+    '1:00 PM · Guest 2 · Check-up',
+    '1:30 PM · Guest 3 · Check-up',
+    '2:00 PM · Guest 4 · Check-up',
+    '2:30 PM · Guest 5 · Check-up',
+  ]);
+  expect(within(row).getByText('and 2 more')).toBeTruthy();
+});
+
+it('leaves out the service of a booking when it is not in the list', async () => {
+  const unknown = { ...today[2]!, serviceId: 'gone' };
+  fakeApi({ ...setUp, bookings: [unknown] });
+  open();
+
+  const row = (await screen.findByRole('link', { name: 'Room 1' })).closest(
+    'li',
+  )!;
+  expect(within(row).getByText('1:00 PM · Asha Rao')).toBeTruthy();
+  expect(within(row).queryByText(/more$/)).toBeNull();
 });
 
 it('gives each row one link that covers the row, with a plain arrow', async () => {
@@ -803,24 +851,183 @@ it('shows the real address with the changeable part marked, as plain text', asyn
   expect(await within(page).findByText('Copied')).toBeTruthy();
 });
 
-it('turns the booking page off', async () => {
+// A page that is on, with the owner looking at it.
+async function openBookingPageOn() {
   const api = fakeApi({
     ...setUp,
-    orgs: [{ ...owner, bookingSlug: 'northside' }],
+    orgs: [{ ...owner, bookingSlug: 'northside', contactPhone: '9876543210' }],
   });
   const user = userEvent.setup();
   open();
-
   const page = await screen.findByRole('region', { name: 'Booking page' });
+  const patches = () => api.callsTo('PATCH', '/api/orgs/o1');
+  return { api, user, page, patches };
+}
+
+const dialogGone = () =>
+  waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+const hasFocus = (element: Element) =>
+  waitFor(() => expect(document.activeElement).toBe(element));
+
+// Opens Edit address, types the address and presses Save address.
+async function saveAddress(
+  user: ReturnType<typeof userEvent.setup>,
+  page: HTMLElement,
+  address: string,
+) {
+  await user.click(within(page).getByRole('button', { name: 'Edit address' }));
+  const field = within(page).getByLabelText('Booking page address');
+  await user.clear(field);
+  await user.type(field, address);
+  await user.click(within(page).getByRole('button', { name: 'Save address' }));
+}
+
+it('asks before turning the booking page off, with the safe choice focused', async () => {
+  const { user, page, patches } = await openBookingPageOn();
   await user.click(within(page).getByRole('button', { name: 'Turn off' }));
 
-  expect(await within(page).findByText('Booking page turned off')).toBeTruthy();
-  expect(api.callsTo('PATCH', '/api/orgs/o1')[0]!.body).toEqual({
-    bookingSlug: null,
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Turn off the booking page?',
   });
+  expect(dialog.textContent).toContain(
+    "Customers can't book online, and http://localhost:3000/book/northside stops working. Another business could take this address. Bookings already made stay, and their cancel links keep working.",
+  );
+  const keep = within(dialog).getByRole('button', { name: 'Keep it on' });
+  await hasFocus(keep);
+  await user.click(keep);
+
+  await dialogGone();
+  expect(patches()).toEqual([]);
+  expect(within(page).getByRole('link', { name: 'Open page' })).toBeTruthy();
+});
+
+it('turns the booking page off after confirming, and focuses the note', async () => {
+  const { user, page, patches } = await openBookingPageOn();
+  await user.click(within(page).getByRole('button', { name: 'Turn off' }));
+  const dialog = await screen.findByRole('dialog');
+  await user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
+
+  await dialogGone();
+  const note = await within(page).findByText('Booking page turned off');
+  await hasFocus(note);
+  expect(patches()[0]!.body).toEqual({ bookingSlug: null });
   // Off: no more address or Open page, and the box offers to turn it on.
   expect(within(page).queryByRole('link', { name: 'Open page' })).toBeNull();
   expect(within(page).getByRole('button', { name: 'Turn on' })).toBeTruthy();
+
+  // Turning it on again: the new note takes the focus, no dialog comes back.
+  await user.click(within(page).getByRole('button', { name: 'Turn on' }));
+  const onNote = await within(page).findByText('Booking page turned on');
+  await hasFocus(onNote);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it.each(['northside', '  NorthSide '])(
+  'saves "%s", the same address, without asking',
+  async (typed) => {
+    const { user, page, patches } = await openBookingPageOn();
+    await saveAddress(user, page, typed);
+
+    await within(page).findByText('Booking page address saved');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(patches()).toHaveLength(1);
+  },
+);
+
+it('asks before changing the address, showing it as it will be saved', async () => {
+  const { user, page, patches } = await openBookingPageOn();
+  await saveAddress(user, page, 'North-Clinic');
+
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Change the address?',
+  });
+  expect(dialog.textContent).toContain(
+    'http://localhost:3000/book/northside stops working, including links you have shared. Customers will book at http://localhost:3000/book/north-clinic. Cancel links keep working.',
+  );
+  await hasFocus(
+    within(dialog).getByRole('button', { name: 'Keep old address' }),
+  );
+  expect(patches()).toEqual([]);
+
+  await user.click(
+    within(dialog).getByRole('button', { name: 'Change address' }),
+  );
+  await dialogGone();
+  const note = await within(page).findByText('Booking page address saved');
+  await hasFocus(note);
+  expect(page.querySelector('mark')?.textContent).toBe('north-clinic');
+  expect(patches()).toHaveLength(1);
+  expect(patches()[0]!.body).toEqual({ bookingSlug: 'north-clinic' });
+});
+
+it('keeps the typed address in the open form on Keep old address', async () => {
+  const { user, page, patches } = await openBookingPageOn();
+  await saveAddress(user, page, 'north-clinic');
+  const dialog = await screen.findByRole('dialog');
+  await user.click(
+    within(dialog).getByRole('button', { name: 'Keep old address' }),
+  );
+
+  await dialogGone();
+  const field = within(page).getByLabelText('Booking page address');
+  expect((field as HTMLInputElement).value).toBe('north-clinic');
+  expect(patches()).toEqual([]);
+});
+
+it('says a taken address inside the dialog, and forgets it once closed', async () => {
+  const { api, user, page } = await openBookingPageOn();
+  api.failNext('PATCH', '/api/orgs/o1', 409, { error: 'Conflict' });
+  await saveAddress(user, page, 'north-clinic');
+  const dialog = await screen.findByRole('dialog');
+  await user.click(
+    within(dialog).getByRole('button', { name: 'Change address' }),
+  );
+
+  expect((await within(dialog).findByRole('alert')).textContent).toBe(
+    'That address is taken. Try another.',
+  );
+  await user.click(
+    within(dialog).getByRole('button', { name: 'Keep old address' }),
+  );
+  await dialogGone();
+  expect(within(page).queryByRole('alert')).toBeNull();
+
+  // Asking again starts clean.
+  await user.click(within(page).getByRole('button', { name: 'Save address' }));
+  const again = await screen.findByRole('dialog');
+  expect(within(again).queryByRole('alert')).toBeNull();
+});
+
+it('shows the address field after /book/', async () => {
+  const { user, page } = await openBookingPageOn();
+  await user.click(within(page).getByRole('button', { name: 'Edit address' }));
+
+  const field = within(page).getByLabelText('Booking page address');
+  expect(field.closest('[data-slot="input-group"]')?.textContent).toBe(
+    '/book/',
+  );
+});
+
+it('switches Copy back after 2 seconds, and tells screen readers', async () => {
+  const { page } = await openBookingPageOn();
+  const status = within(page)
+    .getAllByRole('status')
+    .find((element) => element.className.includes('sr-only'))!;
+  expect(status.textContent).toBe('');
+
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  fireEvent.click(within(page).getByRole('button', { name: 'Copy link' }));
+  await after(0);
+  expect(within(page).getByRole('button', { name: 'Copied' })).toBeTruthy();
+  expect(status.textContent).toBe('Link copied');
+
+  await after(1999);
+  expect(within(page).getByRole('button', { name: 'Copied' })).toBeTruthy();
+  await after(1);
+  expect(within(page).getByRole('button', { name: 'Copy link' })).toBeTruthy();
+  expect(status.textContent).toBe('');
 });
 
 it('offers an owner with the page off an address made from the name, in a neutral box', async () => {
@@ -842,9 +1049,15 @@ it('offers an owner with the page off an address made from the name, in a neutra
   expect(frame.className).not.toContain('bg-primary');
   expect(frame.className).not.toContain('bg-accent');
 
+  expect(
+    box
+      .getByLabelText('Booking page address')
+      .closest('[data-slot="input-group"]')?.textContent,
+  ).toBe('/book/');
   await user.type(box.getByLabelText('Phone number'), '+91 98765 43210');
   await user.click(box.getByRole('button', { name: 'Turn on' }));
-  expect(await box.findByText('Booking page turned on')).toBeTruthy();
+  const note = await box.findByText('Booking page turned on');
+  await waitFor(() => expect(document.activeElement).toBe(note));
   expect(api.callsTo('PATCH', '/api/orgs/o1')[0]!.body).toEqual({
     bookingSlug: 'northside-clinic',
     contactPhone: '+91 98765 43210',
@@ -885,6 +1098,10 @@ it('edits the address in place', async () => {
   await user.clear(field);
   await user.type(field, 'north-clinic');
   await user.click(within(page).getByRole('button', { name: 'Save address' }));
+  await user.click(
+    await screen.findByRole('button', { name: 'Change address' }),
+  );
+  await dialogGone();
 
   await waitFor(() =>
     expect(page.querySelector('mark')?.textContent).toBe('north-clinic'),
@@ -1011,7 +1228,8 @@ it('shows the contact details while the page is on, and lets the owner edit them
   await user.clear(page.getByLabelText('Email (optional)'));
   await user.click(page.getByRole('button', { name: 'Save contact details' }));
 
-  expect(await page.findByText('Contact details saved')).toBeTruthy();
+  const note = await page.findByText('Contact details saved');
+  await waitFor(() => expect(document.activeElement).toBe(note));
   // Only the contact details go; the page stays on.
   expect(api.callsTo('PATCH', '/api/orgs/o1')[0]!.body).toEqual({
     contactPhone: '9123456789',
