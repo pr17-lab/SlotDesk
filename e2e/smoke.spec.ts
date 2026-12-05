@@ -144,7 +144,7 @@ async function signUpWithExampleBusiness(page: Page) {
   await page.getByRole('button', { name: 'Create account' }).click();
 
   await expect(
-    page.getByRole('heading', { name: 'Your organizations' }),
+    page.getByRole('heading', { name: 'Your businesses' }),
   ).toBeVisible();
   await page
     .getByRole('button', { name: 'Create an example business' })

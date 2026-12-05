@@ -24,7 +24,7 @@ import { getSession, redirectIfSignedIn, signOutAction } from './session';
 // Shown while the first loader runs; a cold start on Render takes ~30 s.
 function Starting() {
   return (
-    <Page>
+    <Page title="Starting">
       <Card title="Starting SlotDesk">
         <div role="status">
           <p className="text-muted-foreground mt-2">

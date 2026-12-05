@@ -89,7 +89,7 @@ function ManageLink({ token }: { token: string }) {
 
   if (view.kind === 'loading') {
     return (
-      <Page>
+      <Page title="Your booking">
         <p role="status" className="text-muted-foreground">
           Loading your booking…
         </p>
@@ -98,7 +98,7 @@ function ManageLink({ token }: { token: string }) {
   }
   if (view.kind === 'broken') {
     return (
-      <Page>
+      <Page title="This link doesn't work">
         <Card title="This link doesn't work">
           <p className="mt-2">
             To change or cancel a booking, contact the business.
@@ -109,7 +109,7 @@ function ManageLink({ token }: { token: string }) {
   }
   if (view.kind === 'failed') {
     return (
-      <Page>
+      <Page title="Your booking couldn't be loaded">
         <Card title="Your booking couldn't be loaded">
           <p className="text-destructive mt-2">{view.message}</p>
         </Card>
@@ -163,7 +163,7 @@ function ManagedBooking({
   }
 
   return (
-    <Page brand={booking.businessName}>
+    <Page title="Your booking" brand={booking.businessName}>
       <h1 className="text-3xl font-semibold tracking-tight">Your booking</h1>
       {upcoming && (
         <dl className="divide-border mt-4 divide-y">

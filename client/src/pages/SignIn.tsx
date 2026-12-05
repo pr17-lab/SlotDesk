@@ -6,10 +6,11 @@ import {
   useNavigation,
 } from 'react-router';
 import type { ActionFunctionArgs } from 'react-router';
-import { api, ApiError } from '../api';
+import { api, ApiError, type Org } from '../api';
 import { Page } from '../Page';
 import { Button } from '@/components/ui/button';
 import { AuthCard, focusStyle, TextField } from '../ui';
+import { keptInviteToken } from './Invite';
 
 export async function signInAction({ request }: ActionFunctionArgs) {
   const form = await request.formData();
@@ -28,7 +29,19 @@ export async function signInAction({ request }: ActionFunctionArgs) {
       error: error.status === 401 ? 'Wrong email or password' : error.message,
     };
   }
-  return redirect('/');
+  return redirect(await landingPath());
+}
+
+// A person with exactly one business goes straight to it, unless an invite is
+// waiting for an answer on the home page. Anything unclear: the home page.
+async function landingPath() {
+  if (keptInviteToken()) return '/';
+  try {
+    const orgs = await api<Org[]>('/orgs');
+    return orgs.length === 1 ? `/orgs/${orgs[0]!.id}` : '/';
+  } catch {
+    return '/';
+  }
 }
 
 export function SignIn() {
@@ -37,7 +50,7 @@ export function SignIn() {
   const error = result && 'error' in result ? result.error : undefined;
 
   return (
-    <Page>
+    <Page title="Sign in">
       <AuthCard title="Sign in">
         <Form method="post" className="mt-6 space-y-4">
           <TextField

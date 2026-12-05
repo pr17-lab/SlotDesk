@@ -5,10 +5,14 @@ import type { Session } from './session';
 import { focusStyle, LogoMark, SkipLink } from './ui';
 
 export function Page({
+  title,
   children,
   wide = false,
   brand,
 }: {
+  // The browser tab's name. SlotDesk's own pages end with " · SlotDesk"; a
+  // business's page does not, so a customer sees only the business.
+  title: string;
   children: ReactNode;
   wide?: boolean;
   // A business's own page: its name heads the page and nothing links to
@@ -23,6 +27,8 @@ export function Page({
 
   return (
     <div className="bg-background text-foreground min-h-screen font-sans">
+      {/* React 19 moves this into <head>; it must be one string. */}
+      <title>{brand ? title : `${title} · SlotDesk`}</title>
       <SkipLink
         to="main"
         className="focus:fixed focus:top-3 focus:left-3 focus:z-40"

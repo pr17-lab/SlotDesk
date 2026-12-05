@@ -445,7 +445,7 @@ function Unavailable({
   contact: { phone: string | null; email: string | null } | null;
 }) {
   return (
-    <Page brand={name}>
+    <Page title="Online booking isn't available" brand={name}>
       <Card title="Online booking isn't available">
         <p className="text-muted-foreground mt-2">
           This page isn't taking bookings right now. Contact the business to
@@ -533,7 +533,7 @@ function BookingPage({
       : undefined;
 
   return (
-    <Page brand={page.name}>
+    <Page title={`Book with ${page.name}`} brand={page.name}>
       <h1 className="text-3xl font-semibold tracking-tight">Book a time</h1>
       <p className="text-muted-foreground mt-1">
         Pick a time that suits you. No account needed.

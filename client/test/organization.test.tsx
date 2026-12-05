@@ -119,7 +119,9 @@ it('shows page not found for an unknown business', async () => {
   fakeApi({ orgs: [owner] });
   open('/orgs/nope');
 
-  expect(await screen.findByText('Page not found.')).toBeTruthy();
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
+  ).toBeTruthy();
 });
 
 // ---- Header ----

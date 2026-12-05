@@ -475,7 +475,7 @@ export function Resource() {
   const canEdit = isOwner && fitsEditor(windows);
 
   return (
-    <Page wide>
+    <Page title={resource.name} wide>
       <Breadcrumb
         items={[
           { label: 'Your businesses', to: '/' },
