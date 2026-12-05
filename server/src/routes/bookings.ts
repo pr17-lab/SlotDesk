@@ -31,10 +31,26 @@ const startsAtSchema = z.iso
     { message: 'Year must be between 2000 and 2099' },
   );
 
+// Every name a person types (business, room, service, invite label,
+// customer) follows one rule, with our own words for what a person can fix.
+export const nameSchema = z
+  .string({ error: 'Enter a name' })
+  .trim()
+  .min(1, { error: 'Enter a name' })
+  .max(100, { error: 'This name is too long. Use at most 100 characters.' });
+
 // Trim first, then check: z.email().trim() would check the format before
 // trimming and refuse " guest@example.com ". 254 is the longest address
 // email allows. A business's contact email is checked the same way.
-export const customerEmailSchema = z.string().trim().pipe(z.email().max(254));
+const EMAIL_MESSAGE = 'Enter an email address, like name@example.com';
+export const customerEmailSchema = z
+  .string({ error: EMAIL_MESSAGE })
+  .trim()
+  .pipe(
+    z.email({ error: EMAIL_MESSAGE }).max(254, {
+      error: 'This email is too long. Use at most 254 characters.',
+    }),
+  );
 
 // Strict, so a misspelt key is a 400. The organization never comes from the
 // body. The public page takes the same fields.
@@ -42,7 +58,7 @@ export const createBookingSchema = z.strictObject({
   resourceId: idSchema,
   serviceId: idSchema,
   startsAt: startsAtSchema,
-  customerName: z.string().trim().min(1).max(100),
+  customerName: nameSchema,
   customerPhone: phoneSchema,
   // Left out or null means the customer gave no email.
   customerEmail: customerEmailSchema.nullable().optional(),

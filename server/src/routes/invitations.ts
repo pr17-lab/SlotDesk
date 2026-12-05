@@ -15,10 +15,11 @@ import { requireTrustedOrigin } from '../middleware/origin.js';
 import { requireOwner } from '../middleware/role.js';
 import { requireSession } from '../middleware/session.js';
 import { readToken } from '../tokens.js';
+import { nameSchema } from './bookings.js';
 
 // ---- The owner's side, under /api/orgs/:orgId/invitations ----
 
-const createSchema = z.object({ label: z.string().trim().min(1).max(100) });
+const createSchema = z.object({ label: nameSchema });
 
 // No mergeParams: the organization comes from res.locals.membership.
 export const orgInvitationsRouter = Router();

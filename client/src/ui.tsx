@@ -372,7 +372,7 @@ export function FormMessage({
 
   if (result?.error) {
     return (
-      <p role="alert" className="text-destructive text-sm">
+      <p role="alert" className="text-destructive mt-3 text-sm">
         {result.error}
       </p>
     );
@@ -461,7 +461,8 @@ export const inlineFormStyle =
 
 // The buttons at the end of an inline row. The row stays open after a save,
 // so the second button reads Done once something was saved. Without `onClose`
-// there is no second button.
+// there is no second button, and the form is always on the page, so its submit
+// stays outline.
 export function InlineFormButtons({
   submitLabel,
   saving,
@@ -475,9 +476,15 @@ export function InlineFormButtons({
 }) {
   return (
     <div className="flex flex-wrap gap-3">
-      <SecondaryButton type="submit" disabled={saving}>
-        {saving ? 'Saving…' : submitLabel}
-      </SecondaryButton>
+      {onClose ? (
+        <Button type="submit" size={secondarySize(false)} disabled={saving}>
+          {saving ? 'Saving…' : submitLabel}
+        </Button>
+      ) : (
+        <SecondaryButton type="submit" disabled={saving}>
+          {saving ? 'Saving…' : submitLabel}
+        </SecondaryButton>
+      )}
       {onClose && (
         <Button type="button" variant="ghost" onClick={onClose}>
           {saved ? 'Done' : 'Cancel'}
