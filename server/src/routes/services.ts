@@ -10,13 +10,19 @@ import {
 import { isValidId } from '../ids.js';
 import { notFoundHandler, sendValidationError } from '../middleware/errors.js';
 import { requireOwner } from '../middleware/role.js';
+import { nameSchema } from './bookings.js';
 
-const nameSchema = z.string().trim().min(1).max(100);
-
-// 5 to 480 minutes in steps of 5, same as the database CHECK. z.int() isn't
-// redundant: multipleOf(5) lets 30.000000000000004 through, which the
-// database would refuse with a 500.
-const durationSchema = z.int().min(5).max(480).multipleOf(5);
+// 5 to 480 minutes in steps of 5, same as the database CHECK. The whole-number
+// check is needed too: multipleOf(5) lets 30.000000000000004 through, which
+// the database would refuse with a 500.
+const PICK_LENGTH = 'Pick a length between 5 and 480 minutes';
+const durationSchema = z
+  .number({ error: PICK_LENGTH })
+  .min(5, { error: PICK_LENGTH, abort: true })
+  .max(480, { error: PICK_LENGTH, abort: true })
+  .refine((minutes) => Number.isInteger(minutes) && minutes % 5 === 0, {
+    error: 'Use steps of 5 minutes',
+  });
 
 const createServiceSchema = z.object({
   name: nameSchema,

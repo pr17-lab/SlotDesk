@@ -12,9 +12,8 @@ import { isValidId } from '../ids.js';
 import { notFoundHandler, sendValidationError } from '../middleware/errors.js';
 import { requireOwner } from '../middleware/role.js';
 import { availabilityRouter } from './availability.js';
+import { nameSchema } from './bookings.js';
 import { workingHoursRouter } from './working-hours.js';
-
-const nameSchema = z.string().trim().min(1).max(100);
 
 // Stores the normalised name, so 'asia/kolkata' is saved as 'Asia/Kolkata'.
 // z.NEVER tells TypeScript nothing comes back after an issue.

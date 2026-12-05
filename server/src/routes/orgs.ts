@@ -13,7 +13,7 @@ import { requireTrustedOrigin } from '../middleware/origin.js';
 import { requireOwner } from '../middleware/role.js';
 import { requireSession } from '../middleware/session.js';
 import { phoneSchema } from '../phone.js';
-import { bookingsRouter, customerEmailSchema } from './bookings.js';
+import { bookingsRouter, customerEmailSchema, nameSchema } from './bookings.js';
 import { orgInvitationsRouter } from './invitations.js';
 import { membersRouter } from './members.js';
 import { bookingSlugSchema } from './public.js';
@@ -21,7 +21,7 @@ import { resourcesRouter } from './resources.js';
 import { sampleDataRouter } from './sample-data.js';
 import { servicesRouter } from './services.js';
 
-const createOrgSchema = z.object({ name: z.string().trim().min(1).max(100) });
+const createOrgSchema = z.object({ name: nameSchema });
 
 // Each key is optional and a key left out stays as it is. null turns the
 // booking page off, or clears a contact detail. Strict, so nothing else can

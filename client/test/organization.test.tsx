@@ -1323,7 +1323,7 @@ it('has exactly one solid button on a new business', async () => {
   expect(solid()).toHaveLength(1);
 });
 
-it('keeps the inline forms outline buttons, so the one solid button stays alone', async () => {
+it('makes the submit of an opened inline form solid, but not a form that is always there', async () => {
   fakeApi(setUp);
   const user = userEvent.setup();
   open();
@@ -1338,12 +1338,15 @@ it('keeps the inline forms outline buttons, so the one solid button stays alone'
     section('Services').getByRole('button', { name: 'Add a service' }),
   );
   await user.click(screen.getByRole('button', { name: 'Edit Check-up' }));
-  // The booking page's Turn on form is already open. Open schedule stays the
-  // only solid control while every form is open.
+  // The booking page's Turn on form is always on the page and has no Cancel,
+  // so its button stays outline.
   expect(
     section('Booking page').getByRole('button', { name: 'Turn on' }),
   ).toBeTruthy();
   expect(solid().map((element) => element.textContent)).toEqual([
     'Open schedule',
+    'Add room',
+    'Save',
+    'Add service',
   ]);
 });
