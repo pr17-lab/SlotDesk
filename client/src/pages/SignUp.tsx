@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Form,
   Link,
@@ -10,6 +11,7 @@ import { api, ApiError } from '../api';
 import { Page } from '../Page';
 import { Button } from '@/components/ui/button';
 import { AuthCard, focusStyle, TextField } from '../ui';
+import { keptInviteToken } from './Invite';
 
 export async function signUpAction({ request }: ActionFunctionArgs) {
   const form = await request.formData();
@@ -41,10 +43,16 @@ export function SignUp() {
   const result = useActionData<typeof signUpAction>();
   const submitting = useNavigation().state !== 'idle';
   const error = result && 'error' in result ? result.error : undefined;
+  const [invited] = useState(() => keptInviteToken() !== null);
 
   return (
     <Page title="Create an account">
       <AuthCard title="Create an account">
+        {invited && (
+          <p className="mt-6">
+            Create your account, then accept the invite on the next page.
+          </p>
+        )}
         <Form method="post" className="mt-6 space-y-4">
           <TextField label="Name" name="name" required autoComplete="name" />
           <TextField

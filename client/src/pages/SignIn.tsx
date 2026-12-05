@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Form,
   Link,
@@ -8,8 +9,9 @@ import {
 import type { ActionFunctionArgs } from 'react-router';
 import { api, ApiError, type Org } from '../api';
 import { Page } from '../Page';
-import { Button } from '@/components/ui/button';
-import { AuthCard, focusStyle, TextField } from '../ui';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { AuthCard, focusStyle, SecondaryButton, TextField } from '../ui';
 import { keptInviteToken } from './Invite';
 
 export async function signInAction({ request }: ActionFunctionArgs) {
@@ -48,10 +50,26 @@ export function SignIn() {
   const result = useActionData<typeof signInAction>();
   const submitting = useNavigation().state !== 'idle';
   const error = result && 'error' in result ? result.error : undefined;
+  // Read once. Only whether an invite is waiting matters here, never the secret.
+  const [invited] = useState(() => keptInviteToken() !== null);
 
   return (
     <Page title="Sign in">
       <AuthCard title="Sign in">
+        {invited && (
+          <div className="mt-6 space-y-4">
+            <p>
+              You've been invited to join a business on SlotDesk. Create an
+              account to accept. Already have one? Sign in below.
+            </p>
+            <Link
+              to="/sign-up"
+              className={cn(buttonVariants(), 'w-full', focusStyle)}
+            >
+              Create an account
+            </Link>
+          </div>
+        )}
         <Form method="post" className="mt-6 space-y-4">
           <TextField
             label="Email"
@@ -72,18 +90,30 @@ export function SignIn() {
               {error}
             </p>
           )}
-          <Button type="submit" disabled={submitting} className="w-full">
-            {submitting ? 'Signing in…' : 'Sign in'}
-          </Button>
+          {invited ? (
+            <SecondaryButton
+              type="submit"
+              disabled={submitting}
+              className="w-full"
+            >
+              {submitting ? 'Signing in…' : 'Sign in'}
+            </SecondaryButton>
+          ) : (
+            <Button type="submit" disabled={submitting} className="w-full">
+              {submitting ? 'Signing in…' : 'Sign in'}
+            </Button>
+          )}
         </Form>
-        <p className="mt-6 text-center text-sm">
-          <Link
-            to="/sign-up"
-            className={`text-primary rounded-lg underline ${focusStyle}`}
-          >
-            Create an account
-          </Link>
-        </p>
+        {!invited && (
+          <p className="mt-6 text-center text-sm">
+            <Link
+              to="/sign-up"
+              className={`text-primary rounded-lg underline ${focusStyle}`}
+            >
+              Create an account
+            </Link>
+          </p>
+        )}
       </AuthCard>
     </Page>
   );

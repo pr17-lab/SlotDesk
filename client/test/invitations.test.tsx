@@ -484,3 +484,90 @@ it('keeps the invite through sign-up in the same tab and shows it afterwards', a
   expect(invite.getByText('Northside Clinic')).toBeTruthy();
   expect(sessionStorage.getItem(KEY)).toBe(TOKEN);
 });
+
+// ---- Sign-in and sign-up pages when an invite is waiting ----
+
+const INVITE_LINE =
+  "You've been invited to join a business on SlotDesk. Create an account to accept. Already have one? Sign in below.";
+
+// Nobody is signed in until a sign-in goes through.
+function signedOutServer() {
+  let signedIn = false;
+  const asha = { name: 'Asha', email: 'asha@example.com' };
+  const reply = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status });
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    if (path === '/api/auth/get-session') {
+      return reply(200, signedIn ? { session: {}, user: asha } : null);
+    }
+    if (path === '/api/auth/sign-in/email' && method === 'POST') {
+      signedIn = true;
+      return reply(200, { user: asha });
+    }
+    if (path === '/api/orgs' && method === 'GET') return reply(200, []);
+    return reply(404, {});
+  });
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
+
+it('tells a signed-out invitee to create an account, with that as the main button', async () => {
+  signedOutServer();
+  open(`/invite#${TOKEN}`);
+
+  expect(await screen.findByText(INVITE_LINE)).toBeTruthy();
+  const create = screen.getAllByRole('link', { name: 'Create an account' });
+  expect(create).toHaveLength(1);
+  expect(create[0]!.getAttribute('href')).toBe('/sign-up');
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+  // Only a yes or no is used; the secret is never on the page.
+  expect(document.body.textContent).not.toContain(TOKEN);
+});
+
+it('still signs in from that page', async () => {
+  const fetch = signedOutServer();
+  const user = userEvent.setup();
+  open(`/invite#${TOKEN}`);
+
+  await user.type(await screen.findByLabelText('Email'), 'asha@example.com');
+  await user.type(screen.getByLabelText('Password'), 'a long password 123');
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+  await screen.findByRole('heading', { level: 1, name: 'Your businesses' });
+  expect(
+    fetch.mock.calls.filter(([path]) => path === '/api/auth/sign-in/email'),
+  ).toHaveLength(1);
+});
+
+it('shows the plain sign-in page when no invite is waiting', async () => {
+  signedOutServer();
+  open('/sign-in');
+
+  await screen.findByRole('heading', { level: 1, name: 'Sign in' });
+  expect(screen.queryByText(/invited/)).toBeNull();
+  expect(
+    screen.getAllByRole('link', { name: 'Create an account' }),
+  ).toHaveLength(1);
+});
+
+it('says what happens next on the sign-up page when an invite is waiting', async () => {
+  signedOutServer();
+  sessionStorage.setItem(KEY, TOKEN);
+  open('/sign-up');
+
+  expect(
+    await screen.findByText(
+      'Create your account, then accept the invite on the next page.',
+    ),
+  ).toBeTruthy();
+  expect(document.body.textContent).not.toContain(TOKEN);
+});
+
+it('keeps the sign-up page as before when no invite is waiting', async () => {
+  signedOutServer();
+  open('/sign-up');
+
+  await screen.findByRole('heading', { level: 1, name: 'Create an account' });
+  expect(screen.queryByText(/accept the invite/)).toBeNull();
+});
