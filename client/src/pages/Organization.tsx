@@ -291,7 +291,7 @@ export function Organization() {
   const showChecklist = isOwner && !setUp;
 
   return (
-    <Page>
+    <Page title={org.name}>
       <Breadcrumb
         items={[{ label: 'Your businesses', to: '/' }, { label: org.name }]}
       />

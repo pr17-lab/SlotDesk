@@ -43,7 +43,7 @@ export function SignUp() {
   const error = result && 'error' in result ? result.error : undefined;
 
   return (
-    <Page>
+    <Page title="Create an account">
       <AuthCard title="Create an account">
         <Form method="post" className="mt-6 space-y-4">
           <TextField label="Name" name="name" required autoComplete="name" />

@@ -333,7 +333,7 @@ it('keeps the secret from /invite#… and moves to / with no # left', async () =
   inviteFrom(owner);
   const router = open(`/invite#${TOKEN}`);
 
-  await screen.findByText('Your organizations');
+  await screen.findByRole('heading', { level: 1, name: 'Your businesses' });
   expect(sessionStorage.getItem(KEY)).toBe(TOKEN);
   expect(router.state.location.pathname).toBe('/');
   expect(router.state.location.hash).toBe('');
@@ -416,7 +416,7 @@ it('looks nothing up when no link was opened', async () => {
   const api = fakeApi({ orgs: [] });
   open('/');
 
-  await screen.findByText('Your organizations');
+  await screen.findByRole('heading', { level: 1, name: 'Your businesses' });
   expect(api.callsTo('POST', '/api/invitations/lookup')).toEqual([]);
   expect(screen.queryByRole('region', { name: 'Invitation' })).toBeNull();
 });

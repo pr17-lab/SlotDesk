@@ -48,7 +48,7 @@ export function Invite() {
 
   if (!blocked) return null;
   return (
-    <Page>
+    <Page title="Invite link">
       <Card title="Invite link">
         <p className="mt-2">
           This browser didn&apos;t let us keep the invite. Sign in first, then

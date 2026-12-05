@@ -1,4 +1,4 @@
-import { Building2, MailOpen } from 'lucide-react';
+import { MailOpen } from 'lucide-react';
 import {
   redirect,
   useFetcher,
@@ -16,6 +16,7 @@ import {
   ListRow,
   RoleBadge,
   SecondaryButton,
+  Section,
   TextField,
 } from '../ui';
 import { forgetInviteToken, keptInviteToken } from './Invite';
@@ -69,7 +70,7 @@ async function answerInvite(intent: 'accept' | 'decline') {
     }
     if (error instanceof ApiError && error.status === 409) {
       forgetInviteToken();
-      return { error: "You're already in this organization." };
+      return { error: "You're already in this business." };
     }
     return errorToData(error);
   }
@@ -167,59 +168,54 @@ export function Home() {
   const fetcher = useFetcher<typeof homeAction>();
   const creating = fetcher.state !== 'idle';
   const example = useFetcher<typeof homeAction>({ key: 'example' });
+  const first = orgs.length === 0;
 
   return (
-    <Page>
-      <h1 className="text-3xl font-semibold tracking-tight">
-        Your organizations
-      </h1>
-      <p className="text-muted-foreground mt-1">{`Signed in as ${user.email}.`}</p>
+    <Page title="Your businesses">
+      <h1 className="text-3xl font-semibold tracking-tight">Your businesses</h1>
 
       <div className="mt-8 space-y-6">
         <InviteCard invite={invite} email={user.email} />
-        <Card title="Organizations" icon={Building2}>
-          {orgs.length === 0 ? (
-            <>
-              <p className="text-muted-foreground mt-2">
-                Welcome. Create your first organization to begin.
-              </p>
-              <example.Form method="post" className="mt-4">
-                <input type="hidden" name="intent" value="example" />
-                <SecondaryButton
-                  type="submit"
-                  disabled={example.state !== 'idle'}
-                >
-                  {example.state !== 'idle'
-                    ? 'Creating…'
-                    : 'Create an example business'}
-                </SecondaryButton>
-              </example.Form>
-            </>
-          ) : (
-            <ul className="divide-border mt-2 divide-y">
-              {orgs.map((org) => (
-                <ListRow
-                  key={org.id}
-                  to={`/orgs/${org.id}`}
-                  name={org.name}
-                  detail={<RoleBadge role={org.role} />}
-                />
-              ))}
-            </ul>
-          )}
-          <FormMessage result={example.data} />
-        </Card>
-
-        <Card title="New organization">
-          <fetcher.Form method="post" className="mt-4 space-y-4">
-            <TextField label="Name" name="name" required maxLength={100} />
-            <Button type="submit" disabled={creating}>
-              {creating ? 'Creating…' : 'Create organization'}
-            </Button>
-            <FormMessage result={fetcher.data} />
-          </fetcher.Form>
-        </Card>
+        {!first && (
+          <ul className="divide-border divide-y">
+            {orgs.map((org) => (
+              <ListRow
+                key={org.id}
+                to={`/orgs/${org.id}`}
+                name={org.name}
+                detail={<RoleBadge role={org.role} />}
+              />
+            ))}
+          </ul>
+        )}
       </div>
+
+      <Section title={first ? 'Create your first business' : 'New business'}>
+        {first && (
+          <p className="text-muted-foreground mt-2">
+            Add the business you take bookings for, or look around with an
+            example first.
+          </p>
+        )}
+        <fetcher.Form method="post" className="mt-4 space-y-4">
+          <TextField label="Name" name="name" required maxLength={100} />
+          <Button type="submit" disabled={creating}>
+            {creating ? 'Creating…' : 'Create business'}
+          </Button>
+          <FormMessage result={fetcher.data} />
+        </fetcher.Form>
+        {first && (
+          <example.Form method="post" className="mt-4">
+            <input type="hidden" name="intent" value="example" />
+            <SecondaryButton type="submit" disabled={example.state !== 'idle'}>
+              {example.state !== 'idle'
+                ? 'Creating…'
+                : 'Create an example business'}
+            </SecondaryButton>
+          </example.Form>
+        )}
+        <FormMessage result={example.data} />
+      </Section>
     </Page>
   );
 }

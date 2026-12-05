@@ -34,13 +34,11 @@ it('sends a signed-out visitor to the sign-in page', async () => {
   );
 });
 
-it('shows who is signed in', async () => {
+it('shows who is signed in, in the header', async () => {
   serve(200, { user: { email: 'asha@example.com' }, session: {} });
   render(<RouterProvider router={createMemoryRouter(routes)} />);
 
-  expect(
-    await screen.findByText('Signed in as asha@example.com.'),
-  ).toBeTruthy();
+  expect(await screen.findByText('asha@example.com')).toBeTruthy();
 });
 
 it('shows a clear message when the session check fails', async () => {
@@ -58,7 +56,9 @@ it('answers an unknown page with page not found', async () => {
     />,
   );
 
-  expect(await screen.findByText('Page not found.')).toBeTruthy();
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
+  ).toBeTruthy();
 });
 
 function openHome() {
@@ -82,28 +82,27 @@ it('lists organizations as links with role badges', async () => {
   expect(screen.getByText('Staff')).toBeTruthy();
 });
 
-it('welcomes a user with no organizations and shows the form', async () => {
+it('welcomes a user with no businesses and shows the form', async () => {
   fakeApi();
   openHome();
 
   expect(
-    await screen.findByText(
-      'Welcome. Create your first organization to begin.',
-    ),
+    await screen.findByRole('heading', {
+      level: 2,
+      name: 'Create your first business',
+    }),
   ).toBeTruthy();
   expect(screen.getByLabelText('Name')).toBeTruthy();
-  expect(
-    screen.getByRole('button', { name: 'Create organization' }),
-  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Create business' })).toBeTruthy();
 });
 
-it('creates an organization and opens its page', async () => {
+it('creates a business and opens its page', async () => {
   const api = fakeApi();
   openHome();
 
   await userEvent.type(await screen.findByLabelText('Name'), 'Dental Care');
   await userEvent.click(
-    screen.getByRole('button', { name: 'Create organization' }),
+    screen.getByRole('button', { name: 'Create business' }),
   );
 
   expect(
@@ -147,7 +146,7 @@ it('shows no loading bar on a page that is idle', async () => {
   fakeApi();
   openHome();
 
-  await screen.findByText('Welcome. Create your first organization to begin.');
+  await screen.findByRole('heading', { name: 'Create your first business' });
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
@@ -165,22 +164,22 @@ it('explains the slow first load while the session is checked', async () => {
   expect(screen.getByRole('status')).toBeTruthy();
   release();
   expect(
-    await screen.findByText(
-      'Welcome. Create your first organization to begin.',
-    ),
+    await screen.findByRole('heading', { name: 'Create your first business' }),
   ).toBeTruthy();
   expect(screen.queryByText('Starting SlotDesk')).toBeNull();
 });
 
-it('shows a failed page as a card with a way out, and reloads on request', async () => {
+it('shows a failed page with a way out, and reloads on request', async () => {
   const api = fakeApi();
   api.failNext('GET', '/api/orgs', 500, { error: 'Boom' });
   const reload = vi.fn();
   vi.stubGlobal('location', { ...window.location, reload });
   openHome();
 
-  const card = await screen.findByRole('region', { name: "That didn't work" });
-  expect(card.textContent).toContain('Something went wrong');
+  await screen.findByRole('heading', { level: 1, name: "That didn't work" });
+  expect(screen.getByRole('main').textContent).toContain(
+    'Something went wrong',
+  );
   expect(
     screen
       .getByRole('link', { name: 'Go to the home page' })
@@ -199,17 +198,19 @@ it('still offers sign in when the failure is a 401', async () => {
 
   const link = await screen.findByRole('link', { name: 'Sign in' });
   expect(link.getAttribute('href')).toBe('/sign-in');
-  expect(screen.getByRole('region', { name: "That didn't work" })).toBeTruthy();
+  expect(
+    screen.getByRole('heading', { level: 1, name: "That didn't work" }),
+  ).toBeTruthy();
 });
 
-it('shows page not found as a card with the home link', async () => {
+it('shows page not found with the home link', async () => {
   fakeApi();
   openAt('/nope');
 
   expect(
-    await screen.findByRole('region', { name: 'Page not found' }),
+    await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
   ).toBeTruthy();
-  expect(screen.getByText('Page not found.')).toBeTruthy();
+  expect(screen.getByText("There's nothing at this address.")).toBeTruthy();
   expect(
     screen
       .getByRole('link', { name: 'Go to the home page' })
