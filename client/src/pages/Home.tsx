@@ -11,13 +11,17 @@ import { Page } from '../Page';
 import { requireUser } from '../session';
 import { browserTimeZone } from '../TimeZonePicker';
 import {
+  AddButton,
   Card,
   FormMessage,
+  InlineFormButtons,
   ListRow,
   RoleBadge,
   SecondaryButton,
   Section,
   TextField,
+  inlineFormStyle,
+  useInlineForm,
 } from '../ui';
 import { forgetInviteToken, keptInviteToken } from './Invite';
 
@@ -169,6 +173,7 @@ export function Home() {
   const creating = fetcher.state !== 'idle';
   const example = useFetcher<typeof homeAction>({ key: 'example' });
   const first = orgs.length === 0;
+  const add = useInlineForm();
 
   return (
     <Page title="Your businesses">
@@ -190,21 +195,19 @@ export function Home() {
         )}
       </div>
 
-      <Section title={first ? 'Create your first business' : 'New business'}>
-        {first && (
+      {first ? (
+        <Section title="Create your first business">
           <p className="text-muted-foreground mt-2">
             Add the business you take bookings for, or look around with an
             example first.
           </p>
-        )}
-        <fetcher.Form method="post" className="mt-4 space-y-4">
-          <TextField label="Name" name="name" required maxLength={100} />
-          <Button type="submit" disabled={creating}>
-            {creating ? 'Creating…' : 'Create business'}
-          </Button>
-          <FormMessage result={fetcher.data} />
-        </fetcher.Form>
-        {first && (
+          <fetcher.Form method="post" className="mt-4 space-y-4">
+            <TextField label="Name" name="name" required maxLength={100} />
+            <Button type="submit" disabled={creating}>
+              {creating ? 'Creating…' : 'Create business'}
+            </Button>
+            <FormMessage result={fetcher.data} />
+          </fetcher.Form>
           <example.Form method="post" className="mt-4">
             <input type="hidden" name="intent" value="example" />
             <SecondaryButton type="submit" disabled={example.state !== 'idle'}>
@@ -213,9 +216,35 @@ export function Home() {
                 : 'Create an example business'}
             </SecondaryButton>
           </example.Form>
-        )}
-        <FormMessage result={example.data} />
-      </Section>
+          <FormMessage result={example.data} />
+        </Section>
+      ) : (
+        <div className="mt-3">
+          {add.isOpen ? (
+            <fetcher.Form method="post" className={inlineFormStyle}>
+              <TextField
+                label="Name"
+                name="name"
+                required
+                maxLength={100}
+                autoFocus
+              />
+              <InlineFormButtons
+                submitLabel="Create business"
+                saving={creating}
+                saved={false}
+                onClose={add.close}
+              />
+              <FormMessage result={fetcher.data} />
+            </fetcher.Form>
+          ) : (
+            <AddButton onClick={add.open}>New business</AddButton>
+          )}
+          {/* An example business that was created but failed to fill stays
+              here, now that the list has one entry. */}
+          <FormMessage result={example.data} />
+        </div>
+      )}
     </Page>
   );
 }
