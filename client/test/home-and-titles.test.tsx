@@ -186,15 +186,55 @@ it('speaks of businesses, never organizations, and does not repeat the email', a
   expect(screen.getByText('asha@example.com')).toBeTruthy();
 });
 
-it('offers a "New business" section next to the list', async () => {
+it('hides the form behind a "New business" button once there is a business', async () => {
   fakeApi({ orgs: [clinic] });
   openAt('/');
 
+  await screen.findByRole('link', { name: 'Northside Clinic' });
+  const main = within(screen.getByRole('main'));
+  expect(main.getByRole('button', { name: 'New business' })).toBeTruthy();
+  expect(main.queryByRole('heading', { name: 'New business' })).toBeNull();
+  expect(main.queryByLabelText('Name')).toBeNull();
+  expect(main.queryByRole('button', { name: 'Create business' })).toBeNull();
   expect(
-    await screen.findByRole('heading', { level: 2, name: 'New business' }),
-  ).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Create business' })).toBeTruthy();
+    main.queryByRole('button', { name: 'Create an example business' }),
+  ).toBeNull();
   expect(screen.getByRole('main').textContent).not.toMatch(/organi[sz]ation/i);
+});
+
+it('opens the form from "New business", focused, and creates the business', async () => {
+  const api = fakeApi({ orgs: [clinic] });
+  openAt('/');
+
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'New business' }),
+  );
+  const name = screen.getByLabelText('Name');
+  expect(document.activeElement).toBe(name);
+  await userEvent.type(name, 'Dental Care');
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Create business' }),
+  );
+
+  expect(
+    await screen.findByRole('heading', { name: 'Dental Care' }),
+  ).toBeTruthy();
+  expect(api.callsTo('POST', '/api/orgs')[0].body).toEqual({
+    name: 'Dental Care',
+  });
+});
+
+it('closes the "New business" form again with Cancel', async () => {
+  fakeApi({ orgs: [clinic] });
+  openAt('/');
+
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'New business' }),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  expect(screen.queryByLabelText('Name')).toBeNull();
+  expect(screen.getByRole('button', { name: 'New business' })).toBeTruthy();
 });
 
 // ---- Error and not-found pages ----
