@@ -13,7 +13,7 @@ test('staff can sign up, create an example business and book a slot', async ({
     .first()
     .click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Customer name').fill('Asha Rao');
+  await dialog.getByLabel('Name', { exact: true }).fill('Asha Rao');
   await dialog.getByLabel('Phone number').fill('98765 43210');
   await dialog.getByLabel('Email (optional)').fill('asha@example.com');
   await dialog.getByRole('button', { name: 'Book', exact: true }).click();
