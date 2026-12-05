@@ -160,7 +160,7 @@ export async function publicBookingLoader({
 function bookingError(error: unknown) {
   if (!(error instanceof ApiError)) throw error;
   if (error.status === 409) {
-    return 'This time is no longer free. If you just booked it, your booking went through.';
+    return 'Someone just booked this time. Please pick another.';
   }
   if (error.status === 422) {
     return 'Your booking already went through with the details you first entered. If something is wrong, contact the business.';
@@ -332,7 +332,7 @@ function BookDialog({
           required
           maxLength={20}
           autoComplete="tel"
-          hint={`So ${business} can reach you about this booking.`}
+          hint={`10-digit mobile number. So ${business} can reach you about this booking.`}
         />
         <TextField
           label="Email (optional)"

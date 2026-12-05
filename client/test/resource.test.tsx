@@ -115,7 +115,7 @@ it('shows a day with two windows as read-only text', async () => {
   ).toBeTruthy();
   expect(
     screen.getByText(
-      'These hours can only be edited through the API (split days or open until midnight)',
+      "These hours have more than one time on a day, so they can't be changed here yet.",
     ),
   ).toBeTruthy();
   expect(
@@ -153,7 +153,7 @@ it('shows staff the read-only week without a save button or notice', async () =>
   expect(
     screen.queryByRole('button', { name: 'Save working hours' }),
   ).toBeNull();
-  expect(screen.queryByText(/only be edited through the API/)).toBeNull();
+  expect(screen.queryByText(/can't be changed here yet/)).toBeNull();
   expect(screen.queryByLabelText('Open on Monday')).toBeNull();
 });
 
@@ -220,7 +220,7 @@ it('says the latest end is 11:59 PM', async () => {
 
   expect(
     await screen.findByText(
-      "Times are in Europe/London. A day can't stay open until midnight; the latest end is 11:59 PM.",
+      /^Times are in (Greenwich Mean|British Summer) Time\. A day can't stay open until midnight; the latest end is 11:59 PM\.$/,
     ),
   ).toBeTruthy();
 });

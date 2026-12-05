@@ -232,7 +232,7 @@ it('asks for a service first when there are none', async () => {
 
   expect(
     await screen.findByText(
-      'Add a service on the organization page to start booking.',
+      'Add a service on the business page to start booking.',
     ),
   ).toBeTruthy();
   const link = card('Schedule').getByRole('link');
@@ -250,10 +250,7 @@ async function fillAndBook() {
   const dialog = await screen.findByRole('dialog', {
     name: 'Book 9:00 AM, Monday 5 January',
   });
-  await userEvent.type(
-    within(dialog).getByLabelText('Customer name'),
-    'Ravi Kumar',
-  );
+  await userEvent.type(within(dialog).getByLabelText('Name'), 'Ravi Kumar');
   await userEvent.type(
     within(dialog).getByLabelText('Phone number'),
     '98765 43210',
@@ -319,10 +316,7 @@ it('leaves an empty email out of the request', async () => {
     }),
   );
   const dialog = await screen.findByRole('dialog');
-  await userEvent.type(
-    within(dialog).getByLabelText('Customer name'),
-    'Ravi Kumar',
-  );
+  await userEvent.type(within(dialog).getByLabelText('Name'), 'Ravi Kumar');
   await userEvent.type(
     within(dialog).getByLabelText('Phone number'),
     '98765 43210',
@@ -821,10 +815,7 @@ it('opens only the booking form after a cancel, and books once', async () => {
   const dialog = await screen.findByRole('dialog', {
     name: 'Book 10:00 AM, Monday 5 January',
   });
-  await userEvent.type(
-    within(dialog).getByLabelText('Customer name'),
-    'Meena Rao',
-  );
+  await userEvent.type(within(dialog).getByLabelText('Name'), 'Meena Rao');
   await userEvent.type(
     within(dialog).getByLabelText('Phone number'),
     '98765 43210',

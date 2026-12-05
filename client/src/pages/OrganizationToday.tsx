@@ -28,7 +28,13 @@ export function AddRoomForm({ onClose }: { onClose: () => void }) {
   return (
     <fetcher.Form method="post" ref={form} className={inlineFormStyle}>
       <input type="hidden" name="intent" value="add-resource" />
-      <TextField label="Name" name="name" required maxLength={100} />
+      <TextField
+        label="Name"
+        name="name"
+        required
+        maxLength={100}
+        hint="For example: Dr Mehta, or Room 2"
+      />
       <TimeZonePicker hint="The time zone can't be changed later" />
       <InlineFormButtons
         submitLabel="Add room"

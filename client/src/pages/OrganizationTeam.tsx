@@ -136,6 +136,10 @@ export function Team({
 
   return (
     <Section title="Team">
+      <p className="text-muted-foreground mt-2">
+        People who can sign in and manage bookings, like your receptionist. To
+        take bookings for a doctor, add them under Today instead.
+      </p>
       <ul className="divide-border mt-4 divide-y">
         {members.map((member) => (
           <MemberRow

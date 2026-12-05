@@ -309,7 +309,7 @@ it.each([
   [
     409,
     { error: 'Conflict' },
-    'This time is no longer free. If you just booked it, your booking went through.',
+    'Someone just booked this time. Please pick another.',
   ],
   [
     429,
@@ -677,7 +677,9 @@ it('asks for a phone with a reason, and an email only if there is one', async ()
   expect(
     document.getElementById(phone.getAttribute('aria-describedby')!)
       ?.textContent,
-  ).toBe('So Sunrise Physio can reach you about this booking.');
+  ).toBe(
+    '10-digit mobile number. So Sunrise Physio can reach you about this booking.',
+  );
   const email = dialog().getByLabelText('Email (optional)') as HTMLInputElement;
   expect(email.type).toBe('email');
   expect(email.autocomplete).toBe('email');
