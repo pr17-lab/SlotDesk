@@ -400,7 +400,7 @@ function HoursEditor({
         <FormMessage result={fetcher.data} />
       </fetcher.Form>
       <p className="text-muted-foreground mt-4 text-sm">
-        {`Times are in ${timeZone}. A day can't stay open until midnight; the latest end is 11:59 PM.`}
+        {`Times are in ${zoneName(timeZone)}. A day can't stay open until midnight; the latest end is 11:59 PM.`}
       </p>
     </>
   );
@@ -452,6 +452,7 @@ function RenameRoom({ name }: { name: string }) {
       <TextField
         label="Room name"
         name="name"
+        hint="For example: Dr Mehta, or Room 2"
         defaultValue={name}
         required
         maxLength={100}
@@ -519,8 +520,8 @@ export function Resource() {
               <ReadOnlyWeek windows={windows} />
               {isOwner && (
                 <p className="border-border bg-background mt-4 rounded-lg border p-3 text-sm">
-                  These hours can only be edited through the API (split days or
-                  open until midnight)
+                  These hours have more than one time on a day, so they can't be
+                  changed here yet.
                 </p>
               )}
             </>

@@ -112,10 +112,7 @@ async function fillAndBook() {
   const dialog = await screen.findByRole('dialog', {
     name: 'Book 9:00 AM, Monday 5 January',
   });
-  await userEvent.type(
-    within(dialog).getByLabelText('Customer name'),
-    'Ravi Kumar',
-  );
+  await userEvent.type(within(dialog).getByLabelText('Name'), 'Ravi Kumar');
   await userEvent.type(
     within(dialog).getByLabelText('Phone number'),
     '98765 43210',
@@ -258,7 +255,7 @@ it('lists bookings with the zone abbreviation of another zone', async () => {
   ).toBeTruthy();
 });
 
-it('puts the cursor in Customer name when the dialog opens', async () => {
+it('puts the cursor in Name when the dialog opens', async () => {
   open({ slots: [slotAt(monday, '09:00')] });
 
   await userEvent.click(
@@ -269,9 +266,7 @@ it('puts the cursor in Customer name when the dialog opens', async () => {
 
   const dialog = await screen.findByRole('dialog');
   await waitFor(() =>
-    expect(document.activeElement).toBe(
-      within(dialog).getByLabelText('Customer name'),
-    ),
+    expect(document.activeElement).toBe(within(dialog).getByLabelText('Name')),
   );
 });
 

@@ -110,7 +110,7 @@ function BookDialog({
         <input type="hidden" name="startsAt" value={slot.startsAt} />
         <input type="hidden" name="serviceId" value={service.id} />
         <TextField
-          label="Customer name"
+          label="Name"
           name="customerName"
           required
           maxLength={100}
@@ -122,6 +122,7 @@ function BookDialog({
           type="tel"
           required
           maxLength={20}
+          hint="10-digit mobile number"
         />
         <TextField
           label="Email (optional)"
@@ -208,13 +209,13 @@ export function Schedule({
     return (
       <ScheduleSection>
         <p className="mt-2">
-          Add a service on the organization page to start booking.
+          Add a service on the business page to start booking.
         </p>
         <Link
           to={`/orgs/${orgId}`}
           className={`text-primary mt-2 inline-block rounded-lg font-medium hover:underline ${focusStyle}`}
         >
-          Go to the organization page
+          Go to the business page
         </Link>
       </ScheduleSection>
     );
