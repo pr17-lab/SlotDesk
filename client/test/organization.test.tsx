@@ -375,11 +375,49 @@ it('shows each room with who is coming and how full the day is', async () => {
   const row = (await screen.findByRole('link', { name: 'Room 1' })).closest(
     'li',
   )!;
-  // The finished and the cancelled booking are skipped.
+  // The cancelled booking is skipped; the finished one stays, muted.
   expect(within(row).getByText('1:00 PM · Asha Rao · Check-up')).toBeTruthy();
-  expect(within(row).queryByText(/Priya|Dev/)).toBeNull();
+  expect(within(row).queryByText(/Dev/)).toBeNull();
+  const earlier = within(row).getByText('10:00 AM · Priya · Check-up');
+  expect(earlier.className).toContain('text-muted-foreground');
+  expect(within(row).getByText('Earlier:').className).toContain('sr-only');
+  expect(
+    within(row).getByText('1:00 PM · Asha Rao · Check-up').className,
+  ).not.toContain('text-muted-foreground');
   // 30 minutes (finished) plus 90 minutes, of nine open hours.
   expect(within(row).getByText('2 h booked of 9 h')).toBeTruthy();
+});
+
+it('lists only the last 3 earlier bookings and says how many more', async () => {
+  const finished = [1, 2, 3, 4, 5].map((n) =>
+    booking(
+      `e${n}`,
+      `2099-01-05T0${n + 1}:00:00Z`,
+      `2099-01-05T0${n + 1}:30:00Z`,
+      `Visitor ${n}`,
+    ),
+  );
+  fakeApi({ ...setUp, bookings: [...finished, today[2]!] });
+  open();
+
+  const row = (await screen.findByRole('link', { name: 'Room 1' })).closest(
+    'li',
+  )!;
+  expect(within(row).getByText('and 2 earlier')).toBeTruthy();
+  expect(within(row).queryByText(/Visitor 1|Visitor 2/)).toBeNull();
+  expect(within(row).getByText(/Visitor 3/)).toBeTruthy();
+  expect(within(row).getByText(/Visitor 5/)).toBeTruthy();
+});
+
+it('keeps earlier bookings under "No more bookings today"', async () => {
+  fakeApi({ ...setUp, bookings: [today[0]!] });
+  open();
+
+  const row = (await screen.findByRole('link', { name: 'Room 1' })).closest(
+    'li',
+  )!;
+  expect(within(row).getByText('No more bookings today')).toBeTruthy();
+  expect(within(row).getByText('10:00 AM · Priya · Check-up')).toBeTruthy();
 });
 
 it('says why a room has nothing next', async () => {

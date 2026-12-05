@@ -59,6 +59,8 @@ function openMinutes(room: Room, weekday: number) {
 
 // How many of a room's coming bookings are listed; the schedule has the rest.
 const SHOWN = 5;
+// How many finished bookings stay listed, muted, so the morning does not vanish.
+const EARLIER_SHOWN = 3;
 
 function TodayRow({
   orgId,
@@ -87,6 +89,11 @@ function TodayRow({
     (booking) => Date.parse(booking.endsAt) > now,
   );
   const more = coming.length - SHOWN;
+  // Those that have ended; the newest few are kept on screen.
+  const earlier = confirmed.filter(
+    (booking) => Date.parse(booking.endsAt) <= now,
+  );
+  const earlierMore = earlier.length - EARLIER_SHOWN;
   // "1:00 PM · Asha Rao · Consultation"
   const describe = (booking: Room['bookings'][number]) =>
     [
@@ -116,6 +123,19 @@ function TodayRow({
         >
           {room.name}
         </Link>
+        {earlier.length > 0 && (
+          <ul className="text-muted-foreground text-sm wrap-break-word">
+            {earlierMore > 0 && <li>{`and ${earlierMore} earlier`}</li>}
+            {earlier.slice(-EARLIER_SHOWN).map((booking) => (
+              <li key={booking.id}>
+                <span className="sr-only">Earlier:</span>
+                <span className="text-muted-foreground">
+                  {describe(booking)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         {message ? (
           <p className="text-muted-foreground text-sm">{message}</p>
         ) : (

@@ -263,13 +263,38 @@ async function fillAndBook() {
   return dialog;
 }
 
+it('shows a name literally in the confirmation, even if it looks like HTML', async () => {
+  open({ slots: [nineOClock] });
+  await userEvent.click(
+    await screen.findByRole('button', {
+      name: 'Book 9:00 AM on Monday 5 January',
+    }),
+  );
+  const dialog = await screen.findByRole('dialog');
+  await userEvent.type(within(dialog).getByLabelText('Name'), '<b>Ravi</b>');
+  await userEvent.type(
+    within(dialog).getByLabelText('Phone number'),
+    '98765 43210',
+  );
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
+
+  expect(
+    await screen.findByText('Booked: <b>Ravi</b>, Mon 5 Jan, 9:00 AM'),
+  ).toBeTruthy();
+  expect(document.querySelector('[role="status"] b')).toBeNull();
+});
+
 it('books the slot with the exact startsAt and shows the block', async () => {
   const api = open({ slots: [nineOClock] });
 
   await fillAndBook();
 
-  expect(await screen.findByText('Booking confirmed')).toBeTruthy();
-  expect(screen.getByRole('status').textContent).toBe('Booking confirmed');
+  expect(
+    await screen.findByText('Booked: Ravi Kumar, Mon 5 Jan, 9:00 AM'),
+  ).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toBe(
+    'Booked: Ravi Kumar, Mon 5 Jan, 9:00 AM',
+  );
   const posts = api.callsTo('POST', bookingsPath);
   expect(posts).toHaveLength(1);
   expect(posts[0].body).toEqual({
@@ -323,7 +348,9 @@ it('leaves an empty email out of the request', async () => {
   );
   await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
 
-  expect(await screen.findByText('Booking confirmed')).toBeTruthy();
+  expect(
+    await screen.findByText('Booked: Ravi Kumar, Mon 5 Jan, 9:00 AM'),
+  ).toBeTruthy();
   expect(api.callsTo('POST', bookingsPath)[0].body).not.toHaveProperty(
     'customerEmail',
   );
@@ -363,7 +390,9 @@ it('disables the button and says Booking… while the request runs', async () =>
   });
   expect((button as HTMLButtonElement).disabled).toBe(true);
   release();
-  expect(await screen.findByText('Booking confirmed')).toBeTruthy();
+  expect(
+    await screen.findByText('Booked: Ravi Kumar, Mon 5 Jan, 9:00 AM'),
+  ).toBeTruthy();
 });
 
 it('keeps the dialog open on a 409 and reloads the grid', async () => {
@@ -607,7 +636,9 @@ it('sends the same key on every try in a dialog, and a new key in a new dialog',
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
   await fillAndBook();
-  expect(await screen.findByText('Booking confirmed')).toBeTruthy();
+  expect(
+    await screen.findByText('Booked: Ravi Kumar, Mon 5 Jan, 9:00 AM'),
+  ).toBeTruthy();
 
   const [key1, key2, key3] = keysSent(api);
   expect(key1).toMatch(quotedUuid);
@@ -778,7 +809,9 @@ const dialogCount = () => document.querySelectorAll('[role="dialog"]').length;
 it('opens only the details after a booking was made, not the old booking form too', async () => {
   open({ slots: [nineOClock] });
   await fillAndBook();
-  expect(await screen.findByText('Booking confirmed')).toBeTruthy();
+  expect(
+    await screen.findByText('Booked: Ravi Kumar, Mon 5 Jan, 9:00 AM'),
+  ).toBeTruthy();
   await waitFor(() => expect(dialogCount()).toBe(0));
 
   await userEvent.click(
@@ -825,7 +858,9 @@ it('opens only the booking form after a cancel, and books once', async () => {
     'meena@example.com',
   );
   await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
-  expect(await screen.findByText('Booking confirmed')).toBeTruthy();
+  expect(
+    await screen.findByText('Booked: Meena Rao, Mon 5 Jan, 10:00 AM'),
+  ).toBeTruthy();
   expect(api.callsTo('POST', bookingsPath)).toHaveLength(1);
 });
 

@@ -24,7 +24,14 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Page } from '../Page';
 import { requireUser } from '../session';
-import { addDays, localDate, minutesLabel, zoneName } from '../time';
+import {
+  addDays,
+  dayLabel,
+  localDate,
+  localTime,
+  minutesLabel,
+  zoneName,
+} from '../time';
 import {
   Breadcrumb,
   Card,
@@ -188,7 +195,13 @@ async function bookSlot(orgId: string, resourceId: string, form: FormData) {
     }
     return errorToData(error);
   }
-  return { notice: 'Booking confirmed', bookingId: created.id };
+  // Read back to the caller: "Booked: Asha Rao, Mon 7 Dec, 9:00 AM".
+  const timeZone = String(form.get('timeZone'));
+  const day = dayLabel(localDate(created.startsAt, timeZone));
+  return {
+    notice: `Booked: ${created.customerName}, ${day}, ${localTime(created.startsAt, timeZone)}`,
+    bookingId: created.id,
+  };
 }
 
 async function cancelBooking(orgId: string, form: FormData) {

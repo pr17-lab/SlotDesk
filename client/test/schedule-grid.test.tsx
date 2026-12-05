@@ -318,7 +318,7 @@ it('shows the notices in a tinted box with role status', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
   const confirmed = await card('Schedule').findByRole('status');
-  expect(confirmed.textContent).toBe('Booking confirmed');
+  expect(confirmed.textContent).toBe('Booked: Ravi Kumar, Mon 5 Jan, 9:00 AM');
   expect(confirmed.className).toContain('bg-primary/10');
 
   await userEvent.click(

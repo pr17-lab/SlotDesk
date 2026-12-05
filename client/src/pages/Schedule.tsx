@@ -108,6 +108,7 @@ function BookDialog({
         <input type="hidden" name="intent" value="book" />
         <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
         <input type="hidden" name="startsAt" value={slot.startsAt} />
+        <input type="hidden" name="timeZone" value={timeZone} />
         <input type="hidden" name="serviceId" value={service.id} />
         <TextField
           label="Name"
