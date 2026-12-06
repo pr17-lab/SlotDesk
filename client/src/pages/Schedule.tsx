@@ -131,7 +131,12 @@ function BookDialog({
           type="email"
           maxLength={254}
         />
-        <FormMessage result={fetcher.data} />
+        {/* Errors only: the success notice shows on the page, once it is re-read. */}
+        <FormMessage
+          result={
+            fetcher.data && 'error' in fetcher.data ? fetcher.data : undefined
+          }
+        />
         <div className="flex flex-wrap gap-3">
           <Button type="submit" disabled={booking}>
             {booking ? 'Booking…' : 'Book'}
@@ -222,10 +227,16 @@ export function Schedule({
     );
   }
 
+  // A notice shows only once the page has been re-read, so the grid never
+  // still shows the old state beside "Booking cancelled".
   const bookNotice =
-    fetcher.data && 'notice' in fetcher.data ? fetcher.data.notice : undefined;
+    fetcher.state === 'idle' && fetcher.data && 'notice' in fetcher.data
+      ? fetcher.data.notice
+      : undefined;
   const cancelNotice =
-    cancelFetcher.data && 'notice' in cancelFetcher.data
+    cancelFetcher.state === 'idle' &&
+    cancelFetcher.data &&
+    'notice' in cancelFetcher.data
       ? cancelFetcher.data.notice
       : undefined;
   const notice = cancelNotice ?? bookNotice;

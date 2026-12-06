@@ -20,8 +20,12 @@ export function Bookings({
   const fetcher = useFetcher<typeof resourceAction>({
     key: `cancel-${attempt}`,
   });
+  // Only once the list has been re-read, so the row never still says
+  // Confirmed beside "Booking cancelled".
   const notice =
-    fetcher.data && 'notice' in fetcher.data ? fetcher.data.notice : undefined;
+    fetcher.state === 'idle' && fetcher.data && 'notice' in fetcher.data
+      ? fetcher.data.notice
+      : undefined;
 
   return (
     <Section title="All bookings this week" anchor="bookings">
