@@ -538,6 +538,34 @@ it('cancels the booking and marks the row Cancelled', async () => {
   expect(await within(row).findByText('Cancelled')).toBeTruthy();
 });
 
+it('does not say "Booking cancelled" while the row still says Confirmed', async () => {
+  const api = open({ bookings: [booking()] });
+
+  const dialog = await askToCancel();
+  // The list is re-read after the cancel; hold that read back.
+  const release = api.hold('GET', bookingsPath);
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Cancel booking' }),
+  );
+
+  await waitFor(() =>
+    expect(api.callsTo('POST', `${bookingsPath}/b1/cancel`)).toHaveLength(1),
+  );
+  // The dialog is still open, so the page behind it is hidden from roles.
+  const [row] = within(
+    screen.getByRole('region', {
+      name: 'All bookings this week',
+      hidden: true,
+    }),
+  ).getAllByRole('listitem', { hidden: true });
+  expect(within(row).getByText('Confirmed')).toBeTruthy();
+  expect(screen.queryByText('Booking cancelled')).toBeNull();
+
+  release();
+  expect(await screen.findByText('Booking cancelled')).toBeTruthy();
+  expect(await within(row).findByText('Cancelled')).toBeTruthy();
+});
+
 it('says when there are no bookings', async () => {
   open();
 

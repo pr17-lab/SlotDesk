@@ -78,7 +78,12 @@ export function BookingDialog({
         <fetcher.Form method="post" className="mt-4 space-y-4">
           <input type="hidden" name="intent" value="cancel" />
           <input type="hidden" name="bookingId" value={booking.id} />
-          <FormMessage result={fetcher.data} />
+          {/* Errors only: the success notice shows on the page, once it is re-read. */}
+          <FormMessage
+            result={
+              fetcher.data && 'error' in fetcher.data ? fetcher.data : undefined
+            }
+          />
           <div className="flex flex-wrap gap-3">
             <DialogClose render={<SecondaryButton type="button" autoFocus />}>
               Keep booking
