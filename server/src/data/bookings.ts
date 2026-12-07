@@ -1,6 +1,7 @@
 import { bookableSlot } from '../availability.js';
 import { pool, withTransaction } from '../db.js';
 import { hashToken } from '../tokens.js';
+import { readClosedDaysForBooking } from './closed-days.js';
 import { SELECT_WORKING_HOURS, type WorkingWindow } from './working-hours.js';
 
 // pg returns timestamptz columns as JavaScript Date objects.
@@ -56,7 +57,8 @@ export type CreateBookingResult =
 export type OnlineRules = { latestStart: Date; dailyCap: number };
 
 // Books one guest into one slot in a single transaction: lock the resource
-// row, read the service and working hours, check the start, insert (D-012).
+// row, read the service, working hours and closed days, check the start,
+// insert (D-012).
 //
 // With an idempotency key, a booking already made with that key is answered
 // again instead of booking twice. The lookup comes right after the lock:
@@ -68,8 +70,9 @@ export type OnlineRules = { latestStart: Date; dailyCap: number };
 // The lock doesn't decide who wins; the bookings_no_overlap constraint does.
 // An overlap makes the INSERT fail with 23P01, which becomes a 409. The lock
 // just makes requests for the same resource wait their turn instead of
-// deadlocking. Saving working hours takes the same lock, so the hours can't
-// change under us between the read and the insert.
+// deadlocking. Saving working hours and closing days take the same lock, so
+// the hours and closed days can't change under us between the read and the
+// insert.
 //
 // With `online` set, the booking is stored as 'public'. The same lock makes
 // the daily count exact: two online bookings for one room can't both count
@@ -148,11 +151,20 @@ export async function createBooking(
       orgId,
       request.resourceId,
     ]);
+    // After the lock, on this client: a close that committed first is seen
+    // here, and one that is waiting for the lock runs after our commit.
+    const closedDays = await readClosedDaysForBooking(
+      client,
+      orgId,
+      request.resourceId,
+      now,
+    );
 
     const slot = bookableSlot({
       timeZone: resource.rows[0].timeZone,
       windows: windows.rows,
       durationMinutes: service.rows[0].durationMinutes,
+      closedDays,
       startsAt: request.startsAt,
       now,
     });

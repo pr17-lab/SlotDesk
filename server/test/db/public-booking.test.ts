@@ -303,6 +303,7 @@ describe('free times', () => {
     );
     expect(starts).not.toContain(SOON);
     expect(Object.keys(res.body).sort()).toEqual([
+      'closedDays',
       'openWeekdays',
       'slots',
       'timeZone',

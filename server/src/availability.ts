@@ -63,6 +63,34 @@ export function bookingSearchRange(
   };
 }
 
+// Today's date on the resource's own calendar, as YYYY-MM-DD. `now` is passed
+// in, like everywhere else here.
+export function localToday(timeZone: string, now: Date): string {
+  return Temporal.Instant.fromEpochMilliseconds(now.getTime())
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate()
+    .toString();
+}
+
+// `date` moved by `days` (negative goes back), as YYYY-MM-DD.
+export function addDays(date: string, days: number): string {
+  return Temporal.PlainDate.from(date).add({ days }).toString();
+}
+
+// Every local date from `from` to `to`, both included, as YYYY-MM-DD.
+export function datesInRange(from: string, to: string): string[] {
+  const dates: string[] = [];
+  const last = Temporal.PlainDate.from(to);
+  for (
+    let date = Temporal.PlainDate.from(from);
+    Temporal.PlainDate.compare(date, last) <= 0;
+    date = date.add({ days: 1 })
+  ) {
+    dates.push(date.toString());
+  }
+  return dates;
+}
+
 // The exact UTC range [start, end) covering the local dates `from` to `to`
 // in `timeZone`. The booking list uses it.
 //
@@ -118,11 +146,14 @@ export function availableSlots(input: {
   windows: WorkingWindow[];
   durationMinutes: number;
   bookings: BookedRange[];
+  // Local dates (YYYY-MM-DD) the resource is closed on; none are offered.
+  closedDays: string[];
   from: string;
   to: string;
   now: Date;
 }): Slot[] {
   const { timeZone, windows, durationMinutes, from, to } = input;
+  const closed = new Set(input.closedDays);
   const now = Temporal.Instant.fromEpochMilliseconds(input.now.getTime());
   const bookings = input.bookings.map((booking) => ({
     startsAt: Temporal.Instant.fromEpochMilliseconds(
@@ -138,6 +169,10 @@ export function availableSlots(input: {
     Temporal.PlainDate.compare(date, lastDate) <= 0;
     date = date.add({ days: 1 })
   ) {
+    // A closed day offers nothing, whatever the weekly hours say.
+    if (closed.has(date.toString())) {
+      continue;
+    }
     for (const window of windows) {
       // Both are ISO weekdays: 1 is Monday, 7 is Sunday.
       if (window.weekday !== date.dayOfWeek) {
@@ -201,8 +236,8 @@ export function availableSlots(input: {
 // end comes from the service's duration, so the server sets it, not the
 // client.
 //
-// We use the working hours of the start's local date, not its UTC date: a
-// Monday 21:00 start in New York is already Tuesday in UTC.
+// We use the working hours and closed days of the start's local date, not its
+// UTC date: a Monday 21:00 start in New York is already Tuesday in UTC.
 //
 // Zod lets through ten or more fractional digits, which Temporal can't read.
 // Such a start is never on the grid anyway, so it's just "not offered".
@@ -210,6 +245,7 @@ export function bookableSlot(input: {
   timeZone: string;
   windows: WorkingWindow[];
   durationMinutes: number;
+  closedDays: string[];
   startsAt: string;
   now: Date;
 }): Slot | null {
@@ -231,6 +267,7 @@ export function bookableSlot(input: {
     windows: input.windows,
     durationMinutes: input.durationMinutes,
     bookings: [],
+    closedDays: input.closedDays,
     from: localDate,
     to: localDate,
     now: input.now,

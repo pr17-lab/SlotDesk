@@ -13,6 +13,7 @@ import { notFoundHandler, sendValidationError } from '../middleware/errors.js';
 import { requireOwner } from '../middleware/role.js';
 import { availabilityRouter } from './availability.js';
 import { nameSchema } from './bookings.js';
+import { closedDaysRouter } from './closed-days.js';
 import { workingHoursRouter } from './working-hours.js';
 
 // Stores the normalised name, so 'asia/kolkata' is saved as 'Asia/Kolkata'.
@@ -119,5 +120,6 @@ resourcesRouter.patch(
 );
 
 resourcesRouter.use('/:resourceId/working-hours', workingHoursRouter);
+resourcesRouter.use('/:resourceId/closed-days', closedDaysRouter);
 // availabilityRouter uses mergeParams to read :resourceId from this path.
 resourcesRouter.use('/:resourceId/availability', availabilityRouter);
