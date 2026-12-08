@@ -151,6 +151,8 @@ businessRouter.get(
       ),
       // About the week as a whole, so the horizon doesn't change it.
       openWeekdays: freeTimes.openWeekdays,
+      // Dates only: no reason and no counts leave the building.
+      closedDays: freeTimes.closedDays,
     });
   },
 );

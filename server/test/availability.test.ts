@@ -3,11 +3,14 @@
 import { describe, expect, it } from 'vitest';
 import { Temporal } from 'temporal-polyfill';
 import {
+  addDays,
   availableSlots,
   bookableSlot,
   bookingSearchRange,
+  datesInRange,
   daysInRange,
   localDaysToUtcRange,
+  localToday,
   normalizeTimeZone,
 } from '../src/availability.js';
 
@@ -72,11 +75,13 @@ function slots(input: {
   to: string;
   now?: Date;
   bookings?: Booking[];
+  closedDays?: string[];
 }) {
   return availableSlots({
     ...input,
     now: input.now ?? LONG_AGO,
     bookings: input.bookings ?? [],
+    closedDays: input.closedDays ?? [],
   });
 }
 
@@ -471,8 +476,13 @@ function bookable(input: {
   durationMinutes: number;
   startsAt: string;
   now?: Date;
+  closedDays?: string[];
 }) {
-  return bookableSlot({ ...input, now: input.now ?? LONG_AGO });
+  return bookableSlot({
+    ...input,
+    now: input.now ?? LONG_AGO,
+    closedDays: input.closedDays ?? [],
+  });
 }
 
 describe('bookableSlot: India (no DST)', () => {
@@ -621,5 +631,82 @@ describe('bookableSlot: New York clock changes', () => {
 
   it('spring forward: refuses 08:15Z, which would end after 05:00 EDT', () => {
     expect(springForward('2026-03-08T08:15:00Z')).toBeNull();
+  });
+});
+
+describe('closed days: availableSlots', () => {
+  // Monday 2026-11-23 and Monday 2026-11-30, India, 09:00 to 10:00.
+  const twoMondays = (closedDays: string[]) =>
+    slots({
+      timeZone: INDIA,
+      windows: [INDIA_MONDAY_MORNING],
+      durationMinutes: 30,
+      from: '2026-11-23',
+      to: '2026-11-30',
+      closedDays,
+    });
+
+  it('offers both Mondays when nothing is closed', () => {
+    expect(twoMondays([])).toHaveLength(6);
+  });
+
+  it('offers nothing on a closed date and leaves the next Monday alone', () => {
+    const result = twoMondays(['2026-11-23']);
+    expect(starts(result)).toEqual([
+      '2026-11-30T03:30:00Z',
+      '2026-11-30T03:45:00Z',
+      '2026-11-30T04:00:00Z',
+    ]);
+  });
+
+  it('ignores a closed date outside the asked range', () => {
+    expect(twoMondays(['2026-12-07', '2026-11-22'])).toHaveLength(6);
+  });
+});
+
+describe('closed days: bookableSlot, the local date and not the UTC date', () => {
+  // New York, Monday 2026-11-02, 20:00 to 24:00 local. 21:00 on Monday is
+  // 02:00Z on Tuesday. This fails if the closed date is compared with the
+  // UTC date of the start.
+  const evening = (closedDays: string[]) =>
+    bookable({
+      timeZone: NEW_YORK,
+      windows: [{ weekday: 1, startMinute: 1200, endMinute: 1440 }],
+      durationMinutes: 60,
+      startsAt: '2026-11-03T02:00:00Z',
+      closedDays,
+    });
+
+  it('refuses the start when Monday, its local date, is closed', () => {
+    expect(evening(['2026-11-02'])).toBeNull();
+  });
+
+  it('still accepts it when only Tuesday, its UTC date, is closed', () => {
+    expect(evening(['2026-11-03'])?.startsAt).toBe('2026-11-03T02:00:00Z');
+  });
+});
+
+describe('localToday, addDays, datesInRange', () => {
+  it('gives the local date, not the UTC date', () => {
+    // 2026-11-23T20:00Z is already Tuesday in India and still Monday in
+    // New York.
+    const now = new Date('2026-11-23T20:00:00Z');
+    expect(localToday(INDIA, now)).toBe('2026-11-24');
+    expect(localToday(NEW_YORK, now)).toBe('2026-11-23');
+  });
+
+  it('moves a date across a month end and back', () => {
+    expect(addDays('2026-11-30', 1)).toBe('2026-12-01');
+    expect(addDays('2026-12-01', -2)).toBe('2026-11-29');
+  });
+
+  it('lists every date, both ends included', () => {
+    expect(datesInRange('2026-02-27', '2026-03-02')).toEqual([
+      '2026-02-27',
+      '2026-02-28',
+      '2026-03-01',
+      '2026-03-02',
+    ]);
+    expect(datesInRange('2026-11-23', '2026-11-23')).toEqual(['2026-11-23']);
   });
 });

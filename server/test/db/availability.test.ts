@@ -217,6 +217,7 @@ describe('slots', () => {
       timeZone: 'Asia/Kolkata',
       slots: THREE_SLOTS,
       openWeekdays: [1],
+      closedDays: [],
     });
   });
 
@@ -233,6 +234,7 @@ describe('slots', () => {
       timeZone: 'Asia/Kolkata',
       slots: [],
       openWeekdays: [],
+      closedDays: [],
     });
   });
 
@@ -254,6 +256,7 @@ describe('slots', () => {
       timeZone: 'Asia/Kolkata',
       slots: THREE_SLOTS,
       openWeekdays: [1],
+      closedDays: [],
     });
   });
 });

@@ -7,6 +7,7 @@ import {
   type Slot,
 } from '../availability.js';
 import { listConfirmedBookings } from '../data/bookings.js';
+import { listClosedDays } from '../data/closed-days.js';
 import { getResource } from '../data/resources.js';
 import { getService } from '../data/services.js';
 import { listWorkingHours } from '../data/working-hours.js';
@@ -27,11 +28,13 @@ export const availabilityQuerySchema = withDateRangeRules(
 );
 
 // openWeekdays are the weekdays with working hours (1 is Monday), so a page
-// can tell a closed day from an open one with nothing free.
+// can tell a closed day from an open one with nothing free. closedDays are
+// the dates in the asked range the resource is closed on, as YYYY-MM-DD.
 export type FreeTimes = {
   timeZone: string;
   slots: Slot[];
   openWeekdays: number[];
+  closedDays: string[];
 };
 
 // The free start times for one service on one resource of this
@@ -59,6 +62,7 @@ export async function findFreeTimes(
     return null;
   }
   const windows = await listWorkingHours(orgId, resourceId);
+  const closedDays = await listClosedDays(orgId, resourceId, from, to);
   const range = bookingSearchRange(from, to);
   const bookings = await listConfirmedBookings(
     orgId,
@@ -71,6 +75,7 @@ export async function findFreeTimes(
     windows,
     durationMinutes: service.durationMinutes,
     bookings,
+    closedDays,
     from,
     to,
     now,
@@ -78,7 +83,7 @@ export async function findFreeTimes(
   // A day can have two windows. The query sorts by weekday, so the list
   // stays in order.
   const openWeekdays = [...new Set(windows.map((hours) => hours.weekday))];
-  return { timeZone: resource.timeZone, slots, openWeekdays };
+  return { timeZone: resource.timeZone, slots, openWeekdays, closedDays };
 }
 
 // mergeParams, because :resourceId is in the mount path in resources.ts.

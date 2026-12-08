@@ -1,6 +1,8 @@
 import { bookableSlot } from '../availability.js';
 import { pool, withTransaction } from '../db.js';
 import { hashToken } from '../tokens.js';
+import { changeVisit, type Visit, type VisitChange } from '../visit.js';
+import { readClosedDaysForBooking } from './closed-days.js';
 import { SELECT_WORKING_HOURS, type WorkingWindow } from './working-hours.js';
 
 // pg returns timestamptz columns as JavaScript Date objects.
@@ -15,6 +17,9 @@ export type Booking = {
   startsAt: Date;
   endsAt: Date;
   status: 'confirmed' | 'cancelled';
+  // What happened at the visit. Separate from status: a booking that has
+  // been marked arrived, done or no-show is still confirmed.
+  visit: Visit;
   customerName: string;
   // Null on bookings made before phones were asked for.
   customerPhone: string | null;
@@ -28,7 +33,7 @@ export type Booking = {
 // so they all return the same shape. The double quotes keep the capitals;
 // without them PostgreSQL would return "resourceid", "startsat" and so on.
 const BOOKING_COLUMNS = `id, resource_id AS "resourceId", service_id AS "serviceId",
-  starts_at AS "startsAt", ends_at AS "endsAt", status,
+  starts_at AS "startsAt", ends_at AS "endsAt", status, visit,
   customer_name AS "customerName", customer_phone AS "customerPhone",
   customer_email AS "customerEmail", source, created_at AS "createdAt"`;
 
@@ -56,7 +61,8 @@ export type CreateBookingResult =
 export type OnlineRules = { latestStart: Date; dailyCap: number };
 
 // Books one guest into one slot in a single transaction: lock the resource
-// row, read the service and working hours, check the start, insert (D-012).
+// row, read the service, working hours and closed days, check the start,
+// insert (D-012).
 //
 // With an idempotency key, a booking already made with that key is answered
 // again instead of booking twice. The lookup comes right after the lock:
@@ -68,8 +74,9 @@ export type OnlineRules = { latestStart: Date; dailyCap: number };
 // The lock doesn't decide who wins; the bookings_no_overlap constraint does.
 // An overlap makes the INSERT fail with 23P01, which becomes a 409. The lock
 // just makes requests for the same resource wait their turn instead of
-// deadlocking. Saving working hours takes the same lock, so the hours can't
-// change under us between the read and the insert.
+// deadlocking. Saving working hours and closing days take the same lock, so
+// the hours and closed days can't change under us between the read and the
+// insert.
 //
 // With `online` set, the booking is stored as 'public'. The same lock makes
 // the daily count exact: two online bookings for one room can't both count
@@ -148,11 +155,20 @@ export async function createBooking(
       orgId,
       request.resourceId,
     ]);
+    // After the lock, on this client: a close that committed first is seen
+    // here, and one that is waiting for the lock runs after our commit.
+    const closedDays = await readClosedDaysForBooking(
+      client,
+      orgId,
+      request.resourceId,
+      now,
+    );
 
     const slot = bookableSlot({
       timeZone: resource.rows[0].timeZone,
       windows: windows.rows,
       durationMinutes: service.rows[0].durationMinutes,
+      closedDays,
       startsAt: request.startsAt,
       now,
     });
@@ -303,20 +319,77 @@ export async function getBooking(
   return result.rows[0] ?? null;
 }
 
-// Cancels one booking and returns it, or null if it's not in this
-// organization. No lock needed: cancelling can never create an overlap.
-// Cancelling twice just returns the booking again, so a retry is safe.
+export type CancelResult =
+  | { status: 'cancelled'; booking: Booking }
+  | { status: 'notFound' }
+  // The visit has been marked (arrived, done or no-show). Undo it first.
+  | { status: 'visitMarked' };
+
+// Cancels one booking, unless its visit has been marked. No lock needed:
+// cancelling can never create an overlap. Cancelling twice just returns the
+// booking again, so a retry is safe. One UPDATE locks the row and, if a
+// visit change got there first, PostgreSQL re-checks the WHERE against the
+// new row, so a cancel and an Arrived press never both win (and the CHECK
+// on bookings refuses "cancelled and marked" even if a path forgot).
 export async function cancelBooking(
   orgId: string,
   bookingId: string,
-): Promise<Booking | null> {
+): Promise<CancelResult> {
   const result = await pool.query<Booking>(
     `UPDATE bookings SET status = 'cancelled'
-     WHERE org_id = $1 AND id = $2
+     WHERE org_id = $1 AND id = $2 AND (status = 'cancelled' OR visit = 'expected')
      RETURNING ${BOOKING_COLUMNS}`,
     [orgId, bookingId],
   );
-  return result.rows[0] ?? null;
+  if (result.rows[0] !== undefined) {
+    return { status: 'cancelled', booking: result.rows[0] };
+  }
+  // Changed nothing: no such booking here, or its visit is marked. If the
+  // visit was undone in between, the answer is a harmless 409; try again.
+  const booking = await getBooking(orgId, bookingId);
+  return booking === null ? { status: 'notFound' } : { status: 'visitMarked' };
+}
+
+export type SetVisitResult =
+  | { status: 'changed'; booking: Booking }
+  | { status: 'notFound' }
+  | {
+      status: 'refused';
+      reason: Extract<VisitChange, { result: 'refused' }>['reason'];
+    };
+
+// Records what happened at a visit. The row is locked first, then checked
+// against the state machine with the database's own clock (now(), the start
+// of this transaction, the same clock as the cancel link), then written. So
+// two presses on the same booking, or a press racing a cancel, run one after
+// the other and the second sees the first one's result. Setting the state it
+// already has changes nothing and answers like success.
+export async function setVisit(
+  orgId: string,
+  bookingId: string,
+  target: Visit,
+): Promise<SetVisitResult> {
+  return withTransaction(async (client) => {
+    const found = await client.query<Booking & { dbNow: Date }>(
+      `SELECT ${BOOKING_COLUMNS}, now() AS "dbNow" FROM bookings
+       WHERE org_id = $1 AND id = $2 FOR UPDATE`,
+      [orgId, bookingId],
+    );
+    const row = found.rows[0];
+    if (row === undefined) return { status: 'notFound' };
+    const { dbNow, ...booking } = row;
+    const change = changeVisit(booking, target, dbNow);
+    if (change.result === 'refused') {
+      return { status: 'refused', reason: change.reason };
+    }
+    if (change.result === 'same') return { status: 'changed', booking };
+    const updated = await client.query<Booking>(
+      `UPDATE bookings SET visit = $3 WHERE org_id = $1 AND id = $2
+       RETURNING ${BOOKING_COLUMNS}`,
+      [orgId, bookingId, target],
+    );
+    return { status: 'changed', booking: updated.rows[0]! };
+  });
 }
 
 // ---- The customer's cancel link ----
@@ -417,7 +490,7 @@ export async function cancelByManageToken(
   const result = await pool.query<ManagedRow & { started: false }>(
     `WITH b AS (
        UPDATE bookings SET status = 'cancelled'
-       WHERE manage_token_hash = $1
+       WHERE manage_token_hash = $1 AND visit = 'expected'
          AND starts_at > now() + make_interval(hours => $2)
        RETURNING org_id, resource_id, service_id, starts_at, ends_at, status
      )
