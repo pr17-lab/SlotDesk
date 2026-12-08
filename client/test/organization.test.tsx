@@ -452,6 +452,48 @@ it('says why a room has nothing next', async () => {
   expect(within(await rowOf('Room 2')).queryByText(/booked of/)).toBeNull();
 });
 
+it('says Closed today for a day off, even on a working weekday', async () => {
+  fakeApi({ ...setUp, closedDays: ['2099-01-05'] });
+  open();
+
+  const row = (await screen.findByRole('link', { name: 'Room 1' })).closest(
+    'li',
+  )!;
+  expect(within(row).getByText('Closed today')).toBeTruthy();
+  expect(within(row).queryByText(/booked of/)).toBeNull();
+});
+
+it('keeps the bookings still on a day off in view, with a warning', async () => {
+  fakeApi({
+    ...setUp,
+    closedDays: ['2099-01-05'],
+    // Priya finished at 10:30 AM; Asha Rao is still to come at 1:00 PM.
+    bookings: [today[0]!, today[2]!],
+  });
+  open();
+
+  const row = (await screen.findByRole('link', { name: 'Room 1' })).closest(
+    'li',
+  )!;
+  expect(
+    within(row).getByText(
+      'Closed today. 1 booking is still on this day: call this patient, then cancel it.',
+    ),
+  ).toBeTruthy();
+  expect(within(row).getByText('1:00 PM · Asha Rao · Check-up')).toBeTruthy();
+  expect(within(row).queryByText(/booked of/)).toBeNull();
+});
+
+it('does not say Closed today when only another day is closed', async () => {
+  fakeApi({ ...setUp, closedDays: ['2099-01-06'] });
+  open();
+
+  const row = (await screen.findByRole('link', { name: 'Room 1' })).closest(
+    'li',
+  )!;
+  expect(within(row).queryByText(/Closed today/)).toBeNull();
+});
+
 it('lists the first five still to come, oldest first, and counts the rest', async () => {
   // Seven half-hour bookings from 12:30 PM in India.
   const start = Date.parse('2099-01-05T07:00:00Z');

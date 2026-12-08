@@ -158,6 +158,7 @@ export function Schedule({
   slots,
   bookings,
   windows,
+  closedDays,
   from,
   to,
   today,
@@ -169,6 +170,7 @@ export function Schedule({
   slots: Slot[];
   bookings: Booking[];
   windows: { weekday: number }[];
+  closedDays: string[];
   from: string;
   to: string;
   today: string;
@@ -267,6 +269,8 @@ export function Schedule({
   function reasonFor(day: string, dayIndex: number) {
     const entries = dayItems[dayIndex];
     if (entries.some((item) => !item.booking)) return undefined;
+    // A day off, even on a working weekday. Its bookings are flagged below.
+    if (closedDays.includes(day)) return 'Closed';
     const hasBookings = entries.length > 0;
     return emptyDayReason({ day, today, openWeekdays, hasBookings });
   }
@@ -458,6 +462,11 @@ export function Schedule({
                           <span className="sr-only">
                             {`Booked ${timeRange(item.startsAt, item.endsAt, timeZone)}, ${item.booking.customerName}`}
                           </span>
+                          {closedDays.includes(day) && (
+                            <span className="block text-xs font-semibold">
+                              Day closed
+                            </span>
+                          )}
                         </button>
                       </li>
                     ) : (

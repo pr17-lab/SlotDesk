@@ -37,6 +37,8 @@ export type Room = {
   timeZone: string;
   windows: WorkingWindow[];
   bookings: Booking[];
+  // Today is one of the room's closed days.
+  closedToday: boolean;
 };
 
 type Resource = { id: string; name: string; timeZone: string };
@@ -57,9 +59,12 @@ export async function organizationLoader({ params }: LoaderFunctionArgs) {
   const rooms: Room[] = await Promise.all(
     resources.map(async (resource) => {
       const today = localDate(new Date(now), resource.timeZone);
-      const [hours, bookings] = await Promise.all([
+      const [hours, closed, bookings] = await Promise.all([
         api<{ windows: WorkingWindow[] }>(
           `/orgs/${orgId}/resources/${resource.id}/working-hours`,
+        ),
+        api<{ closedDays: string[] }>(
+          `/orgs/${orgId}/resources/${resource.id}/closed-days`,
         ),
         api<Booking[]>(
           `/orgs/${orgId}/bookings?` +
@@ -70,7 +75,12 @@ export async function organizationLoader({ params }: LoaderFunctionArgs) {
             }),
         ),
       ]);
-      return { ...resource, windows: hours.windows, bookings };
+      return {
+        ...resource,
+        windows: hours.windows,
+        closedToday: closed.closedDays.includes(today),
+        bookings,
+      };
     }),
   );
 

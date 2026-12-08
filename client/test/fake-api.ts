@@ -83,6 +83,8 @@ type Data = {
   slots: Slot[];
   // The weekdays availability says are open: 1 is Monday.
   openWeekdays: number[];
+  // Closed dates ("2099-01-05"), shared by every room in the fake.
+  closedDays: string[];
   members: Member[];
   invitations: Invitation[];
   managed: Managed[];
@@ -106,6 +108,7 @@ export function fakeApi(given: Partial<Data> = {}) {
     bookings: given.bookings ?? [],
     slots: given.slots ?? [],
     openWeekdays: given.openWeekdays ?? [1, 2, 3, 4, 5],
+    closedDays: given.closedDays ?? [],
     members: given.members ?? [],
     invitations: given.invitations ?? [],
     managed: given.managed ?? [],
@@ -173,11 +176,12 @@ export function fakeApi(given: Partial<Data> = {}) {
       if (publicMatch[3]) {
         const resource = data.resources.find((r) => r.id === publicMatch[3]);
         if (!resource) return reply(404, { error: 'Not found' });
-        const { slots, openWeekdays } = data;
+        const { slots, openWeekdays, closedDays } = data;
         return reply(200, {
           timeZone: resource.timeZone,
           slots,
           openWeekdays,
+          closedDays,
         });
       }
       const service = data.services.find((s) => s.id === body.serviceId);
@@ -402,7 +406,9 @@ export function fakeApi(given: Partial<Data> = {}) {
     }
 
     const resourceMatch =
-      /^\/resources\/([^/]+)(\/working-hours|\/availability)?$/.exec(rest);
+      /^\/resources\/([^/]+)(\/working-hours|\/availability|\/closed-days(?:\/[^/]+)?)?$/.exec(
+        rest,
+      );
     const resource = data.resources.find((r) => r.id === resourceMatch?.[1]);
     if (!resourceMatch || !resource) return reply(404, { error: 'Not found' });
     if (!resourceMatch[2]) {
@@ -411,8 +417,46 @@ export function fakeApi(given: Partial<Data> = {}) {
       return reply(200, resource);
     }
     if (resourceMatch[2] === '/availability') {
-      const { slots, openWeekdays } = data;
-      return reply(200, { timeZone: resource.timeZone, slots, openWeekdays });
+      const { slots, openWeekdays, closedDays } = data;
+      return reply(200, {
+        timeZone: resource.timeZone,
+        slots,
+        openWeekdays,
+        closedDays,
+      });
+    }
+    if (resourceMatch[2]?.startsWith('/closed-days')) {
+      const date = resourceMatch[2].split('/')[2];
+      if (method === 'DELETE') {
+        data.closedDays = data.closedDays.filter((day) => day !== date);
+        return noContent();
+      }
+      if (method === 'POST') {
+        // Like the server: every date from `from` to `to`, with how many
+        // confirmed bookings are on it, on the room's own calendar.
+        const days: { date: string; confirmedBookings: number }[] = [];
+        for (
+          let day = body.from;
+          day <= body.to;
+          day = new Date(Date.parse(`${day}T00:00:00Z`) + 86400000)
+            .toISOString()
+            .slice(0, 10)
+        ) {
+          if (!data.closedDays.includes(day)) data.closedDays.push(day);
+          const confirmedBookings = data.bookings.filter(
+            (b) =>
+              b.resourceId === resource.id &&
+              b.status === 'confirmed' &&
+              new Intl.DateTimeFormat('en-CA', {
+                timeZone: resource.timeZone,
+              }).format(new Date(b.startsAt)) === day,
+          ).length;
+          days.push({ date: day, confirmedBookings });
+        }
+        data.closedDays.sort();
+        return reply(200, { days });
+      }
+      return reply(200, { closedDays: data.closedDays });
     }
     if (method === 'PUT') data.windows = body.windows;
     return reply(200, {

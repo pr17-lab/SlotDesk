@@ -43,6 +43,7 @@ import {
   useInlineForm,
 } from '../ui';
 import { Bookings } from './Bookings';
+import { DaysOff, type CloseWarning } from './DaysOff';
 import { Schedule } from './Schedule';
 
 type Window = { weekday: number; startMinute: number; endMinute: number };
@@ -99,19 +100,21 @@ export async function resourceLoader({ params, request }: LoaderFunctionArgs) {
     const from = firstDay(search.get('from'), today);
     return { today, from, to: addDays(from, 6) };
   });
-  const [org, resource, hours, services, range, bookings] = await Promise.all([
-    api<Org>(`/orgs/${orgId}`),
-    resourceRequest,
-    api<{ windows: Window[] }>(`${base}/working-hours`),
-    api<Service[]>(`/orgs/${orgId}/services`),
-    rangeRequest,
-    rangeRequest.then(({ from, to }) =>
-      api<Booking[]>(
-        `/orgs/${orgId}/bookings?` +
-          new URLSearchParams({ resourceId, from, to }),
+  const [org, resource, hours, closed, services, range, bookings] =
+    await Promise.all([
+      api<Org>(`/orgs/${orgId}`),
+      resourceRequest,
+      api<{ windows: Window[] }>(`${base}/working-hours`),
+      api<{ closedDays: string[] }>(`${base}/closed-days`),
+      api<Service[]>(`/orgs/${orgId}/services`),
+      rangeRequest,
+      rangeRequest.then(({ from, to }) =>
+        api<Booking[]>(
+          `/orgs/${orgId}/bookings?` +
+            new URLSearchParams({ resourceId, from, to }),
+        ),
       ),
-    ),
-  ]);
+    ]);
 
   const service =
     services.find((item) => item.id === search.get('service')) ?? services[0];
@@ -131,6 +134,7 @@ export async function resourceLoader({ params, request }: LoaderFunctionArgs) {
     org,
     resource,
     windows: hours.windows,
+    closedDays: closed.closedDays,
     services,
     service,
     bookings,
@@ -234,6 +238,50 @@ async function renameResource(
   return { notice: 'Room renamed' };
 }
 
+// The result type is written out: DaysOff reads it back through
+// `typeof resourceAction`, which would otherwise be a circular inference.
+async function closeDays(
+  orgId: string,
+  resourceId: string,
+  form: FormData,
+): Promise<{ error: string } | { notice: string; warnings: CloseWarning[] }> {
+  const from = String(form.get('from'));
+  // An empty To means the one day.
+  const to = String(form.get('to')) || from;
+  let days: CloseWarning[];
+  try {
+    ({ days } = await api<{ days: CloseWarning[] }>(
+      `/orgs/${orgId}/resources/${resourceId}/closed-days`,
+      { method: 'POST', body: { from, to } },
+    ));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400) {
+      return {
+        error:
+          'Pick dates from today onwards, at most 31 days in a row and within the next year.',
+      };
+    }
+    return errorToData(error);
+  }
+  return {
+    notice: `Closed ${dayLabel(from)}${to === from ? '' : ` to ${dayLabel(to)}`}`,
+    // Only the days that still have bookings need a warning.
+    warnings: days.filter((day) => day.confirmedBookings > 0),
+  };
+}
+
+async function reopenDay(orgId: string, resourceId: string, form: FormData) {
+  const date = String(form.get('date'));
+  try {
+    await api(`/orgs/${orgId}/resources/${resourceId}/closed-days/${date}`, {
+      method: 'DELETE',
+    });
+  } catch (error) {
+    return errorToData(error);
+  }
+  return { notice: `Reopened ${dayLabel(date)}`, reopened: true };
+}
+
 // One action for the page's forms; each form says which with `intent`.
 export async function resourceAction({ request, params }: ActionFunctionArgs) {
   const orgId = pathParam(params, 'orgId');
@@ -245,6 +293,8 @@ export async function resourceAction({ request, params }: ActionFunctionArgs) {
   if (intent === 'cancel') return cancelBooking(orgId, form);
   if (intent === 'hours') return saveHours(orgId, resourceId, form);
   if (intent === 'rename') return renameResource(orgId, resourceId, form);
+  if (intent === 'close-days') return closeDays(orgId, resourceId, form);
+  if (intent === 'reopen-day') return reopenDay(orgId, resourceId, form);
   return { error: 'Unknown action' };
 }
 
@@ -511,6 +561,7 @@ export function Resource() {
         slots={data.slots}
         bookings={data.bookings}
         windows={windows}
+        closedDays={data.closedDays}
         from={data.from}
         to={data.to}
         today={data.today}
@@ -519,7 +570,17 @@ export function Resource() {
         timeZone={resource.timeZone}
         services={data.services}
         bookings={data.bookings}
+        closedDays={data.closedDays}
       />
+      <div className="mt-10">
+        <DaysOff
+          orgId={org.id}
+          resourceId={resource.id}
+          closedDays={data.closedDays}
+          today={data.today}
+          lastDay={addDays(data.today, 365)}
+        />
+      </div>
       <div className="mt-10">
         <Card title="Working hours" icon={Clock}>
           {canEdit ? (
