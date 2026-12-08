@@ -190,6 +190,7 @@ describe('creating a booking', () => {
       startsAt: '2099-01-05T03:30:00.000Z',
       endsAt: '2099-01-05T04:00:00.000Z',
       status: 'confirmed',
+      visit: 'expected',
       customerName: 'Guest Customer',
       customerPhone: '98765 43210',
       customerEmail: 'guest@example.com',

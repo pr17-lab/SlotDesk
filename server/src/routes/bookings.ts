@@ -7,11 +7,13 @@ import {
   createBooking,
   getBooking,
   listBookings,
+  setVisit,
 } from '../data/bookings.js';
 import { getResource } from '../data/resources.js';
 import { isValidId } from '../ids.js';
 import { notFoundHandler, sendValidationError } from '../middleware/errors.js';
 import { phoneSchema } from '../phone.js';
+import { VISITS, type Visit } from '../visit.js';
 import { localDate, withDateRangeRules } from './date-range.js';
 
 // Body IDs get the same check as URL IDs, but a bad one is a 400 here
@@ -207,11 +209,63 @@ bookingsRouter.post(
       notFoundHandler(req, res);
       return;
     }
-    const booking = await cancelBooking(res.locals.membership.orgId, bookingId);
-    if (booking === null) {
+    const result = await cancelBooking(res.locals.membership.orgId, bookingId);
+    if (result.status === 'notFound') {
       notFoundHandler(req, res);
       return;
     }
-    res.status(200).json(booking);
+    if (result.status === 'visitMarked') {
+      res.status(409).json({ error: 'Undo the visit first' });
+      return;
+    }
+    res.status(200).json(result.booking);
+  },
+);
+
+// Strict, so a misspelt key is a 400.
+const setVisitSchema = z.strictObject({ visit: z.enum(VISITS) });
+
+// Our words for each refusal; the status is always 409.
+const VISIT_REFUSALS: Record<
+  'cancelled' | 'tooEarlyArrived' | 'tooEarlyNoShow' | 'notAllowed',
+  string
+> = {
+  cancelled: 'This booking is cancelled',
+  tooEarlyArrived: 'Too early to mark arrived',
+  tooEarlyNoShow: 'Too early to mark no-show',
+  notAllowed: 'Not possible from the current state. Undo the last change first',
+};
+
+// Marks what happened at a visit: arrived, done, no-show, or back to
+// expected (undo). Owner and staff both; patients never see it. Setting the
+// state it already has is fine (200), so a double press is safe.
+bookingsRouter.put(
+  '/:bookingId/visit',
+  async (req: Request, res: Response): Promise<void> => {
+    const bookingId = req.params.bookingId;
+    if (!isValidId(bookingId)) {
+      notFoundHandler(req, res);
+      return;
+    }
+    const parsed = setVisitSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    const target: Visit = parsed.data.visit;
+    const result = await setVisit(
+      res.locals.membership.orgId,
+      bookingId,
+      target,
+    );
+    if (result.status === 'notFound') {
+      notFoundHandler(req, res);
+      return;
+    }
+    if (result.status === 'refused') {
+      res.status(409).json({ error: VISIT_REFUSALS[result.reason] });
+      return;
+    }
+    res.status(200).json(result.booking);
   },
 );
