@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useFetcher } from 'react-router';
 import type { Booking, Service } from '../api';
+import { localDate } from '../time';
 import { Badge, FormMessage, Section, SecondaryButton } from '../ui';
 import { BookingDialog, CustomerContact, when } from './BookingDialogs';
 import type { resourceAction } from './Resource';
@@ -9,10 +10,12 @@ export function Bookings({
   timeZone,
   services,
   bookings,
+  closedDays,
 }: {
   timeZone: string;
   services: Service[];
   bookings: Booking[];
+  closedDays: string[];
 }) {
   const [chosen, setChosen] = useState<Booking | null>(null);
   // A new key for every opened dialog, so it never starts with an old result.
@@ -56,6 +59,10 @@ export function Bookings({
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
+                  {confirmed &&
+                    closedDays.includes(
+                      localDate(booking.startsAt, timeZone),
+                    ) && <Badge>Day closed</Badge>}
                   {booking.source === 'public' && <Badge>Online</Badge>}
                   <Badge tone={confirmed ? 'accent' : 'neutral'}>
                     {confirmed ? 'Confirmed' : 'Cancelled'}

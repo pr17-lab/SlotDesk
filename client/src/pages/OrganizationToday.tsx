@@ -104,9 +104,22 @@ function TodayRow({
       .filter(Boolean)
       .join(' · ');
 
+  // A day off keeps its bookings, so they stay listed with a warning. Only a
+  // day off with nothing still to come says just "Closed today", below.
+  const dayOffWarning =
+    room.closedToday && coming.length > 0
+      ? `Closed today. ${
+          coming.length === 1
+            ? '1 booking is still on this day: call this patient, then cancel it.'
+            : `${coming.length} bookings are still on this day: call these patients, then cancel them.`
+        }`
+      : null;
+
   // Why there is nothing to list, or null when there are bookings to show.
   let message: string | null = null;
-  if (room.windows.length === 0) {
+  if (room.closedToday) {
+    if (coming.length === 0) message = 'Closed today';
+  } else if (room.windows.length === 0) {
     message = 'No working hours yet. Set them to start taking bookings.';
   } else if (open === 0) {
     message = 'Closed today';
@@ -136,6 +149,11 @@ function TodayRow({
             ))}
           </ul>
         )}
+        {dayOffWarning && (
+          <p className="text-destructive text-sm font-medium">
+            {dayOffWarning}
+          </p>
+        )}
         {message ? (
           <p className="text-muted-foreground text-sm">{message}</p>
         ) : (
@@ -148,7 +166,7 @@ function TodayRow({
         {!message && more > 0 && (
           <p className="text-muted-foreground text-sm">{`and ${more} more`}</p>
         )}
-        {open > 0 && (
+        {open > 0 && !room.closedToday && (
           <p className="text-muted-foreground text-sm">
             {`${durationLabel(booked)} booked of ${durationLabel(open)}`}
           </p>
