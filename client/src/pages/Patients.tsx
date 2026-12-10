@@ -106,7 +106,7 @@ export function Patients() {
     <Page title="Patients">
       <Breadcrumb
         items={[
-          { label: 'Your businesses', to: '/' },
+          { label: 'Your clinics', to: '/' },
           { label: org.name, to: `/orgs/${org.id}` },
           { label: 'Patients' },
         ]}

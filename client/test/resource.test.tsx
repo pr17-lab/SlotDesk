@@ -232,7 +232,7 @@ it('lets the owner rename the room and shows the new name', async () => {
 
   await screen.findByRole('heading', { name: 'Room 1' });
   await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
-  const name = screen.getByLabelText('Room name') as HTMLInputElement;
+  const name = screen.getByLabelText("Doctor's name") as HTMLInputElement;
   expect(name.value).toBe('Room 1');
   expect(name.maxLength).toBe(100);
   await userEvent.clear(name);
@@ -244,7 +244,7 @@ it('lets the owner rename the room and shows the new name', async () => {
   expect(patches).toHaveLength(1);
   expect(patches[0].body).toEqual({ name: 'Room 2' });
   // The row closes once the new name is in.
-  expect(screen.queryByLabelText('Room name')).toBeNull();
+  expect(screen.queryByLabelText("Doctor's name")).toBeNull();
 });
 
 it('shows the same name again, sends nothing, when Rename is cancelled', async () => {
@@ -254,7 +254,7 @@ it('shows the same name again, sends nothing, when Rename is cancelled', async (
   await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-  expect(screen.queryByLabelText('Room name')).toBeNull();
+  expect(screen.queryByLabelText("Doctor's name")).toBeNull();
   expect(api.callsTo('PATCH', renamePath)).toHaveLength(0);
   expect(screen.getByRole('heading', { name: 'Room 1' })).toBeTruthy();
 });
@@ -268,10 +268,12 @@ it('shows the answer of a failed rename in the row and keeps the old name', asyn
 
   await screen.findByRole('heading', { name: 'Room 1' });
   await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
-  await userEvent.type(screen.getByLabelText('Room name'), ' ');
+  await userEvent.type(screen.getByLabelText("Doctor's name"), ' ');
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-  const row = screen.getByLabelText('Room name').closest('form') as HTMLElement; // the field sits in the rename form
+  const row = screen
+    .getByLabelText("Doctor's name")
+    .closest('form') as HTMLElement; // the field sits in the rename form
   expect((await within(row).findByRole('alert')).textContent).toBe(
     'Name is required',
   );

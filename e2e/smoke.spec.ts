@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const PHONE = "+91 98765 43210";
 
-test("staff can sign up, create an example business and book a slot", async ({
+test("staff can sign up, create an example clinic and book a slot", async ({
   page,
 }) => {
   await signUpWithExampleBusiness(page);
@@ -13,7 +13,7 @@ test("staff can sign up, create an example business and book a slot", async ({
     .first()
     .click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Name", { exact: true }).fill("Asha Rao");
+  await dialog.getByLabel("Patient's name").fill("Asha Rao");
   await dialog.getByLabel("Phone number").fill("98765 43210");
   await dialog.getByLabel("Email (optional)").fill("asha@example.com");
   await dialog.getByRole("button", { name: "Book", exact: true }).click();
@@ -38,7 +38,7 @@ test("staff can sign up, create an example business and book a slot", async ({
 });
 
 // Uses Cloudflare's test keys (set in CI), so the real widget always passes.
-test("a customer can book online, cancel with the link, and staff see it", async ({
+test("a patient can book online, cancel with the link, and staff see it", async ({
   page,
   browser,
 }) => {
@@ -132,8 +132,8 @@ test("dark mode looks the same as light mode", async ({ page }) => {
 });
 
 // A new account each run, so the test never depends on old data. "Create an
-// example business" makes a business with a room, a service and weekday hours
-// and ends on that room's schedule.
+// example clinic" makes a clinic with a doctor, a service and weekday hours
+// and ends on that doctor's schedule.
 async function signUpWithExampleBusiness(page: Page) {
   const email = `smoke-${Date.now()}@example.com`;
 
@@ -144,13 +144,11 @@ async function signUpWithExampleBusiness(page: Page) {
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(
-    page.getByRole("heading", { name: "Your businesses" }),
+    page.getByRole("heading", { name: "Your clinics" }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Create an example business" })
-    .click();
+  await page.getByRole("button", { name: "Create an example clinic" }).click();
   await expect(
-    page.getByRole("heading", { name: "Consultation room" }),
+    page.getByRole("heading", { name: "Dr. Meera Iyer" }),
   ).toBeVisible();
 }
 

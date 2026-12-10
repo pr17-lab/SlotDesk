@@ -87,7 +87,7 @@ it.each(['/sign-in', '/sign-up'])(
     open(path);
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Your businesses' }),
+      await screen.findByRole('heading', { level: 1, name: 'Your clinics' }),
     ).toBeTruthy();
   },
 );
@@ -102,7 +102,7 @@ it('signs in and shows the home page with the email in the header', async () => 
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
   expect(
-    await screen.findByRole('heading', { level: 1, name: 'Your businesses' }),
+    await screen.findByRole('heading', { level: 1, name: 'Your clinics' }),
   ).toBeTruthy();
   // The header says who is signed in.
   expect(screen.getByText('asha@example.com')).toBeTruthy();
@@ -172,7 +172,7 @@ it('signs up with a trimmed name and shows the home page', async () => {
   await user.click(screen.getByRole('button', { name: 'Create account' }));
 
   expect(
-    await screen.findByRole('heading', { level: 1, name: 'Your businesses' }),
+    await screen.findByRole('heading', { level: 1, name: 'Your clinics' }),
   ).toBeTruthy();
   expect(callsTo(fetch, '/api/auth/sign-up/email')).toEqual([
     {

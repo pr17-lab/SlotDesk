@@ -379,7 +379,7 @@ it.each([
 
     expect(screen.queryByText(WARNING)).toBeNull();
     expect(dialog.queryByRole('alert')).toBeNull();
-    await userEvent.type(dialog.getByLabelText('Name'), 'Asha Rao');
+    await userEvent.type(dialog.getByLabelText("Patient's name"), 'Asha Rao');
     await userEvent.click(dialog.getByRole('button', { name: 'Book' }));
     expect(
       await screen.findByText('Booked: Asha Rao, Mon 5 Jan, 9:00 AM'),
@@ -399,7 +399,7 @@ it('never delays the Book button: a slow lookup does not block booking', async (
     name: 'Book',
   }) as HTMLButtonElement;
   expect(book.disabled).toBe(false);
-  await userEvent.type(dialog.getByLabelText('Name'), 'Asha Rao');
+  await userEvent.type(dialog.getByLabelText("Patient's name"), 'Asha Rao');
   await userEvent.click(book);
 
   expect(

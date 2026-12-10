@@ -59,7 +59,7 @@ export function SignIn() {
         {invited && (
           <div className="mt-6 space-y-4">
             <p>
-              You've been invited to join a business on SlotDesk. Create an
+              You've been invited to join a clinic on SlotDesk. Create an
               account to accept. Already have one? Sign in below.
             </p>
             <Link

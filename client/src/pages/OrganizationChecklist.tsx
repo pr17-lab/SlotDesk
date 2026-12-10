@@ -111,16 +111,16 @@ export function Checklist({
       className="bg-accent border-primary/20 mt-8 rounded-xl border p-4 sm:p-6"
     >
       <h2 id="checklist-title" className="text-xl font-semibold">
-        Set up your business
+        Set up your clinic
       </h2>
       <ol className="mt-4 space-y-5">
         <Step number={1} done={hasRooms}>
           {hasRooms ? (
-            <DoneTitle>Add a room or staff member</DoneTitle>
+            <DoneTitle>Add a doctor</DoneTitle>
           ) : (
             !roomForm.isOpen && (
               <StepButton solid={next === 1} onClick={roomForm.open}>
-                Add a room or staff member
+                Add a doctor
               </StepButton>
             )
           )}
@@ -143,7 +143,7 @@ export function Checklist({
                 <p>Set working hours</p>
               )}
               <p className="text-muted-foreground text-sm">
-                Working hours are set on each room&apos;s page.
+                Working hours are set on each doctor&apos;s page.
               </p>
               {rooms.length > 1 && (
                 <p className="text-muted-foreground text-sm">

@@ -91,7 +91,7 @@ describe('creating sample data', () => {
     expect(res.status).toBe(201);
     expect(res.body.resource).toEqual({
       id: expect.any(String),
-      name: 'Consultation room',
+      name: 'Dr. Meera Iyer',
       timeZone: 'Asia/Kolkata',
     });
     expect(res.body.service).toEqual({

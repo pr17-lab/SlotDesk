@@ -30,15 +30,15 @@ export function AddRoomForm({ onClose }: { onClose: () => void }) {
     <fetcher.Form method="post" ref={form} className={inlineFormStyle}>
       <input type="hidden" name="intent" value="add-resource" />
       <TextField
-        label="Name"
+        label="Doctor's name"
         name="name"
         required
         maxLength={100}
-        hint="For example: Dr Mehta, or Room 2"
+        hint="For example: Dr. Mehta"
       />
       <TimeZonePicker hint="The time zone can't be changed later" />
       <InlineFormButtons
-        submitLabel="Add room"
+        submitLabel="Add doctor"
         saving={fetcher.state !== 'idle'}
         saved={saved}
         onClose={onClose}
@@ -223,7 +223,7 @@ export function Today({
     >
       {rooms.length === 0 ? (
         <p className="text-muted-foreground mt-4">
-          No rooms or staff members yet. Ask the owner to add one.
+          No doctors yet. Ask the owner to add one.
         </p>
       ) : (
         <ul className="divide-border mt-4 divide-y">
@@ -243,7 +243,7 @@ export function Today({
           {add.isOpen ? (
             <AddRoomForm onClose={add.close} />
           ) : (
-            <AddButton onClick={add.open}>Add a room or staff member</AddButton>
+            <AddButton onClick={add.open}>Add a doctor</AddButton>
           )}
         </div>
       )}

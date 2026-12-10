@@ -224,7 +224,7 @@ export function Team({
       {chosen && !removed && (
         <Modal title={`Remove ${chosen.name}?`} onClose={() => setChosen(null)}>
           <p className="mt-2">
-            {`${chosen.email} loses access to this business at once. You can invite them again later.`}
+            {`${chosen.email} loses access to this clinic at once. You can invite them again later.`}
           </p>
           <remove.Form method="post" className="mt-4 space-y-4">
             <input type="hidden" name="intent" value="remove-member" />
