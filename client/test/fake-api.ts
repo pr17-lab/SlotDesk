@@ -366,6 +366,41 @@ export function fakeApi(given: Partial<Data> = {}) {
       return reply(201, { resource, service, windows: data.windows });
     }
 
+    // Like the server: this business's bookings for one number, matched on
+    // the last 10 digits, newest first, the latest 100.
+    if (rest === '/patients/lookup' && method === 'POST') {
+      const key = (phone: string | null) =>
+        (phone ?? '').replace(/\D/g, '').slice(-10);
+      const mine = data.bookings
+        .filter(
+          (b) => b.customerPhone && key(b.customerPhone) === key(body.phone),
+        )
+        .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+      if (mine.length === 0) return reply(404, { error: 'Not found' });
+      const shown = mine.slice(0, 100);
+      return reply(200, {
+        names: [...new Set(mine.map((b) => b.customerName))],
+        total: mine.length,
+        done: mine.filter((b) => b.visit === 'done').length,
+        noShow: mine.filter((b) => b.visit === 'no_show').length,
+        truncated: mine.length > shown.length,
+        bookings: shown.map((b) => ({
+          id: b.id,
+          resourceId: b.resourceId,
+          resourceName:
+            data.resources.find((r) => r.id === b.resourceId)?.name ?? '',
+          serviceId: b.serviceId,
+          serviceName:
+            data.services.find((x) => x.id === b.serviceId)?.name ?? '',
+          startsAt: b.startsAt,
+          status: b.status,
+          visit: b.visit ?? 'expected',
+          source: b.source ?? 'staff',
+          customerName: b.customerName,
+        })),
+      });
+    }
+
     if (rest === '/bookings') {
       if (method === 'GET') {
         // Like the server, only the asked room's bookings.

@@ -14,6 +14,7 @@ import {
   organizationAction,
   organizationLoader,
 } from './pages/Organization';
+import { Patients, patientsAction, patientsLoader } from './pages/Patients';
 import { Resource, resourceAction, resourceLoader } from './pages/Resource';
 import { SignIn, signInAction } from './pages/SignIn';
 import { SignUp, signUpAction } from './pages/SignUp';
@@ -79,6 +80,12 @@ export const routes: RouteObject[] = [
         loader: organizationLoader,
         action: organizationAction,
         Component: Organization,
+      },
+      {
+        path: '/orgs/:orgId/patients',
+        loader: patientsLoader,
+        action: patientsAction,
+        Component: Patients,
       },
       {
         path: '/orgs/:orgId/resources/:resourceId',

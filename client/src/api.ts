@@ -122,6 +122,51 @@ export type Booking = {
   source: 'staff' | 'public';
 };
 
+// One booking in a patient's history, as the lookup returns it.
+export type PatientBooking = {
+  id: string;
+  resourceId: string;
+  resourceName: string;
+  serviceId: string;
+  serviceName: string;
+  startsAt: string;
+  status: 'confirmed' | 'cancelled';
+  visit: Visit;
+  source: 'staff' | 'public';
+  // As typed on that booking.
+  customerName: string;
+};
+
+// Everything the business knows about one phone number.
+export type PatientLookup = {
+  // Every name booked under the number, the most recent first.
+  names: string[];
+  // Over all of the number's bookings, not just the ones in `bookings`.
+  total: number;
+  done: number;
+  noShow: number;
+  // True when `bookings` is the latest 100 of `total`.
+  truncated: boolean;
+  bookings: PatientBooking[];
+};
+
+// A number with no bookings here is null, not an error. The phone goes in
+// the body, never the address.
+export async function lookupPatient(
+  orgId: string,
+  phone: string,
+): Promise<PatientLookup | null> {
+  try {
+    return await api<PatientLookup>(`/orgs/${orgId}/patients/lookup`, {
+      method: 'POST',
+      body: { phone },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
 // An action's expected failures go back to the page as data, so the page's
 // loaders still reload. Anything else is a bug and is thrown on.
 export function errorToData(error: unknown) {
