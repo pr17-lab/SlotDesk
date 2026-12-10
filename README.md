@@ -2,24 +2,29 @@
 
 [![CI](https://github.com/pr17-lab/SlotDesk/actions/workflows/ci.yml/badge.svg)](https://github.com/pr17-lab/SlotDesk/actions/workflows/ci.yml)
 
-SlotDesk is a booking tool for small businesses such as clinics and studios. Staff set up their rooms or people and working hours, then book customers into free slots, and customers can also book themselves at a public link without an account. Two bookings for the same slot can never both succeed. It is built for businesses in India: phone numbers must be Indian.
+SlotDesk is a booking tool for small businesses such as clinics and studios. Staff set up their rooms or people and working hours, then book customers into free slots, and customers can also book themselves at a public link without an account and cancel with a private link. The owner invites staff with one-time links. The front desk can close a room's days off, mark who arrived, was seen or did not come, and look up a patient by phone number. Two bookings for the same slot can never both succeed. It is built for businesses in India: phone numbers must be Indian.
 
 **Live app:** [slotdesk-wfgi.onrender.com](https://slotdesk-wfgi.onrender.com) (the API health check is `/api/health`). It runs on a free instance that sleeps after 15 minutes without requests, so the first visit can take about 30 seconds.
 
 <!-- Screenshot or GIF of the schedule goes here -->
 
-### Try it in 4 steps
+### Try it in 6 steps
 
 1. Sign up with any email address and a password of at least 15 characters.
-2. Click **Create an example business**. You get a business with a consultation room, a 30-minute service and weekday hours from 9 to 5 in your time zone.
+2. Click **Create an example business**. You get a business with a consultation room, a 30-minute service and weekday hours from 9 to 5 in your time zone. From then on, signing in takes you straight to it.
 3. Click a free slot on the schedule, enter a guest's name and a 10-digit phone number, and book it. Then cancel it from the bookings list.
 4. Go back to the business page, check the **Booking page address**, enter a **Phone number** (customers see it) and click **Turn on**. Open the page with **Open page** in a private window and book a time more than a day ahead with a made-up name and phone number. Back on the room's page, the booking shows in the list with an **Online** badge. The confirmation also gives a cancel link: open it, cancel, and staff see the booking as **Cancelled**.
+5. Optional, to see staff: on the business page, open **Team**, create an invite link, open it in a private window, create an account (the sign-in page tells an invited person to do so) and accept. The new person joins as staff and can book and cancel but not change settings.
+6. Optional, the front desk. On the room's page, use the **Days off** card to close tomorrow: the schedule marks it **Closed**, and the public booking page tells customers the room is not available that day. Then **Reopen** it. On a weekday before 5 pm, book a slot later today; the business page's **Today** list shows it with **Arrived** (offered from 2 hours before the start), then **Done**, or **No-show** once the start has passed, and **Undo**. Then open **Patients** from the business page, type the number you booked with and see its history.
 
 ### What is technically interesting
 
 - **No double booking, enforced by the database.** A PostgreSQL exclusion constraint refuses overlapping bookings. Race tests send 30 connections and 10 simultaneous HTTP requests at one slot, and exactly one wins every round. A mutation test proves the race tests would catch a double booking.
 - **Tenant isolation.** Every organization route checks membership, and a non-member gets the same 404 as for an organization that does not exist. Composite foreign keys stop cross-organization references, and every organization endpoint has an isolation test.
 - **Booking without a login.** The public page needs no account, so it is guarded in other ways: a Cloudflare Turnstile bot check, limits per address, and at most 20 online bookings per room in any 24 hours. A retried booking with the same `Idempotency-Key` gets the same booking back instead of a second one. The cancel link's secret sits after the `#`, so it never reaches a server log, and only its SHA-256 is stored.
+- **Closing a day cannot race a booking.** Closing a room's day takes the same row lock as booking, so a booking that is already running is counted in the warning ("2 bookings are still on this day") and a booking that waits is refused. Nothing is cancelled for you. Tests force both orders.
+- **Visit status kept apart from booking status.** A visit is `expected`, `arrived`, `done` or `no_show`, and a database check allows only `expected` on a cancelled booking. The allowed moves are a small pure function with its own tests. Staff cancel and the customer's cancel link both refuse a booking that is marked, so an arrived patient cannot be cancelled online.
+- **Finding a patient by phone.** One SQL function, `phone_key`, keeps the last 10 digits, and a generated column and an index on `(org_id, key)` use it, so `98765 43210`, `098765 43210` and `+91 98765 43210` find the same person. There is no patients table to keep in step with bookings. The number travels in a POST body, not in the address.
 - **Time zones and daylight saving.** Each resource has its own IANA time zone, and all times are stored in UTC. Free slots stay correct across clock changes, with tests for New York's two changes each year.
 - **Tested end to end.** Every push runs the server, client and database tests, plus browser tests on the built app: staff sign up and book a slot, and a customer books online and cancels with the link.
 
@@ -36,6 +41,9 @@ This is a work in progress. What exists and is tested today:
 - Availability: the free start times for a service on a resource, in UTC, with daylight saving changes handled.
 - Booking a guest customer into a slot (owner or staff), accepted only for a start the availability route would offer. A retry with the same idempotency key returns the first booking instead of booking twice.
 - Listing a resource's bookings by local date, viewing one booking, and cancelling a booking (owner or staff).
+- Days off: owner or staff close whole days for one room, from one day to 31 at a time up to a year ahead, and reopen them. Availability and booking both skip a closed day, and a booking on one is refused. Bookings already on a closed day are kept and counted, so staff can phone those patients.
+- Visit status: owner or staff mark a confirmed booking as arrived, done or no-show, and undo it. Arrived is allowed from 2 hours before the start and no-show from the start, judged by the database clock. A marked booking cannot be cancelled until the mark is undone. Patients never see it.
+- Patient lookup: owner or staff look up a phone number and get the names booked under it, its visit and no-show counts and its latest 100 bookings.
 - Online booking: the owner turns on a public page at `/book/<address>`, where customers book up to 30 days ahead without an account, after a bot check. Customers get no email.
 - A private cancel link for each online booking, `/manage#<secret>`. It works until 24 hours before the start; after that the customer contacts the business. Staff can cancel any booking at any time.
 - The booking tables, including a database rule that makes overlapping confirmed bookings impossible, and tests that prove it under 30 concurrent connections and under 10 simultaneous requests to the booking route.
@@ -44,12 +52,32 @@ This is a work in progress. What exists and is tested today:
 The React client has:
 
 - Sign-up, sign-in and sign-out.
-- A home page with your organizations and your role in each, and a form to create one.
-- An organization page with its resources and services. The owner can add both, and a new owner can create an example business with sample data in one click from the home page. The owner also turns online booking on or off and picks its address; staff see the address while it is on.
+- A home page with your businesses and your role in each. With no business it offers a first-business form and an example business; once you have one, a **New business** button opens the form. Signing in with exactly one business takes you straight to it.
+- A business page with its resources and services. The owner can add both, and a new owner can create an example business with sample data in one click from the home page. The owner also turns online booking on or off and picks its address; staff see the address while it is on.
 - A resource page with a 7-day schedule (pick a service, click a free slot, book a guest), the list of bookings with a cancel button and an **Online** badge on bookings customers made, and the working hours (the owner can edit them; staff can read them).
-- The public booking page (pick a service and a time, enter a name and a phone number, with an email if you like, and pass the bot check) and the cancel page the customer's link opens.
+- A **Days off** card on the resource page for closing and reopening days. After a close it warns about bookings still on those days; the schedule marks a closed day and the bookings list flags its bookings.
+- **Today** on the business page: each room's coming bookings for the day, with the last 3 earlier ones muted beneath, and with **Arrived**, **Done**, **No-show** and **Undo** buttons and a label (Waiting, Seen, No-show), and "Closed today" for a room that is closed. After a staff booking, the notice reads back who was booked and when, such as "Booked: Asha Rao, Mon 7 Dec, 9:00 AM".
+- A **Patients** page (a phone box, then the names, counts and history), and a note in the staff booking dialog when the typed number has booked before, such as "This number has booked before as Asha Rao · 3 visits, 1 no-show".
+- The public booking page (pick a service and a time, enter a name and a phone number, with an email if you like, and pass the bot check) and the cancel page the customer's link opens. On a day the room is closed, the page says the room is not available that day.
+- Plain-language messages: a form that is wrong says what to fix in the customer's words (the API's field messages are `{ error, details: [{ path, message }] }`), page titles name the page, and an unknown address or a failed page offers a next step.
+- A sign-in page that tells an invited person to create an account first, without showing the invite.
 
-On the organization page the owner also sees the Staff card: the members, a way to remove staff, and one-time invite links (7 days) to send to someone who should join as staff. The person opens the link, signs in and accepts or declines. See [DESIGN.md](DESIGN.md) for how the pieces fit and why.
+On the business page the owner also sees the Team card: the members, a way to remove staff, and one-time invite links (7 days) to send to someone who should join as staff. The person opens the link, signs in and accepts or declines. See [DESIGN.md](DESIGN.md) for how the pieces fit and why.
+
+## Known limits
+
+These are known and chosen, not forgotten. Each needs a plan before it is built. Items marked *schema* or *API* change the database or the public API, so each gets a written plan and review first.
+
+| Limit | What it means today | Plan |
+|---|---|---|
+| Deleting a patient's data | A patient's name and phone stay on their bookings; there is no way to erase one person | Cut for now. A designed plan exists: erase the personal fields, keep the row, owner only, refused while a visit is still to come |
+| Time zone per room (*schema*, *API*) | Each room has a time zone chosen at creation; every real user is in India | Remove the picker and fix the zone to India time, with a migration and an API change |
+| Email on bookings (*schema*, *API*) | The optional customer email is stored but never used, since nothing sends email | Remove the field and decide what happens to old bookings that have only an email |
+| Split-shift hours | The editor shows one window per day; a day with two windows is read-only on screen (the API supports it) | Replace-all editor with several windows per day, tested not to lose hours |
+| Booking search | The list shows one room's 7 days; there is no search by name or phone | A search box over the bookings routes |
+| Rescheduling and walk-ins | A booking cannot be moved; a walk-in is booked into the next free slot and marked Arrived | A reschedule action, if it is ever needed |
+
+Also known: closing a day cancels nothing, so staff phone those patients and cancel by hand; a closed day cannot have a reason or a note; "Staff" means a login on the Team card and a bookable column elsewhere, which the hints explain; sign-up still shows the sign-in library's error words; phone numbers are stored as typed, and the patient lookup compares their last 10 digits.
 
 ## Tech stack
 
@@ -95,6 +123,7 @@ Every route is under `/api`. IDs are strings in JSON.
 | `GET /api/orgs/:orgId/bookings/:bookingId` | members | View one booking (404 if not found) |
 | `POST /api/orgs/:orgId/bookings/:bookingId/cancel` | members | Cancel a booking (200 with the booking, `status` now `cancelled`). Cancelling it again returns the same 200. The slot is free again; there is no un-cancel. 409 `{ "error": "Undo the visit first" }` while the booking's `visit` is `arrived`, `done` or `no_show` (404 if not found) |
 | `PUT /api/orgs/:orgId/bookings/:bookingId/visit` | members | Record what happened at the visit from `{ visit }`: `expected` (the start), `arrived`, `done` or `no_show`. The allowed moves are expected to arrived, expected to no_show, arrived to done, and the undo of each (arrived or no_show back to expected, done back to arrived). Arrived is allowed from 2 hours before the start, no-show from the start on, and both use the database's clock. Setting the state a booking already has is a 200, so a repeat is safe. 200 with the booking; 400 for a bad body; 404 if not found; 409 `{ error }` for a move that is not allowed, too early, or on a cancelled booking. `status` is not touched, so a marked booking still holds its slot. Patients never see `visit` |
+| `POST /api/orgs/:orgId/patients/lookup` | members | What the business knows about one phone number, from `{ phone }` (same rule as `customerPhone`, so the number is compared by its last 10 digits and `98765 43210` and `+91 98765 43210` match). 200 with `{ names, total, done, noShow, truncated, bookings }`: `names` are the distinct names booked under the number (at most 20, most recent first), `total` counts all its bookings including cancelled ones, `done` and `noShow` count by visit, and `bookings` are the latest 100, newest first, each with `id`, `resourceId`, `resourceName`, `serviceId`, `serviceName`, `startsAt`, `status`, `visit`, `source` and `customerName`; `truncated` is true when `total` is more than 100. 404 when the number has no bookings; 400 for a bad number or an extra field. It is a POST so the number stays out of the address; it changes nothing, so the limit on requests that change data skips it |
 | `GET /api/public/:slug` | anyone | The online booking page's business: `{ name, resources, services, turnstileSiteKey, contactPhone, contactEmail }` (the contact fields are the ones the owner typed, or `null`), with no members, sign-in emails or bookings. An unknown, turned-off or malformed link name gets the same 404 |
 | `GET /api/public/:slug/resources/:resourceId/availability?serviceId=&from=&to=` | anyone | Like the members' availability route, with the same `openWeekdays` and `closedDays`, but only start times in the next 30 days (400 for a bad query; 404 as above, or if the resource or service is not found) |
 | `POST /api/public/:slug/bookings` | anyone | Book as a customer: the staff booking fields (so `customerPhone` is required and `customerEmail` optional) plus `turnstileToken` (from the bot check) and `manageToken` (the cancel link's secret, 43 base64url characters, made by the page). The optional `Idempotency-Key` works as for staff. 201 with `{ startsAt, endsAt, serviceName, resourceName, timeZone, contactPhone, contactEmail }`, never the booking's ID, the customer's details or the secret. 400 for a bad body, a start that is not offered or a failed bot check; 404 as above; 409 if a confirmed booking overlaps; 422 if the key was already used with other details; 429 `{ "error": "Daily limit reached" }` when the room has had 20 online bookings in the last 24 hours; 503 if online booking is not set up or the bot check cannot be reached (with `Retry-After: 30`) |
@@ -106,6 +135,8 @@ A person who is not a member of an organization gets 404, the same answer as for
 ## Run it locally
 
 You need [Git](https://git-scm.com/), [Node.js](https://nodejs.org/) 24 (the repository pins the major version in `server/.nvmrc`) and [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or any Docker with Compose). Start Docker Desktop before step 3.
+
+After you pull a change later, run `npm run migrate:up` in `server` again: a new feature may add a table, and the app then fails until your local database has it. Node 24.15 or newer is best; the client's test tools warn on older 24.x releases.
 
 The commands below are for PowerShell on Windows. On macOS or Linux, use `cp` instead of `Copy-Item`; everything else is the same.
 
@@ -251,6 +282,7 @@ client/
     api.ts                 calls to our API, with a clear message for each error
     session.ts             who is signed in, and sign-out
     pages/                 one file per page
+    phone.ts               the Indian phone rule, copied from the server's, for the booking dialog
     ui.tsx                 our shared pieces (cards, fields, dialog, buttons)
     components/ui/         the shadcn/ui components they are built on
   test/                    Testing Library tests
@@ -260,10 +292,12 @@ server/
     auth.ts                Better Auth settings
     password.ts            password hashing (scrypt)
     availability.ts        time zone checks, local time to UTC, free slots
+    visit.ts               the allowed visit moves (arrived, done, no-show, undo)
+    phone.ts               the phone rule shared by every route
     config.ts              environment settings checked with Zod
     db.ts                  the PostgreSQL connection pool
     middleware/            origin, session, membership and role checks; errors
-    routes/                health, organizations, members, invitations, resources, services, working hours, availability, bookings, online booking, cancel link
+    routes/                health, organizations, members, invitations, resources, services, working hours, closed days, availability, bookings, patients, online booking, cancel link
     data/                  the SQL (one file per kind of data)
   migrations/              SQL migration files
   scripts/audit-check.ts   the CI dependency audit, with exceptions in audit-exceptions.json
