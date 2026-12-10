@@ -16,6 +16,7 @@ import {
   useResetOnSuccess,
 } from '../ui';
 import type { organizationAction, Room } from './Organization';
+import { VisitControls } from './VisitControls';
 
 // The form that adds a room or staff member. It stays open after a save, so
 // several can be added in a row.
@@ -140,11 +141,12 @@ function TodayRow({
           <ul className="text-muted-foreground text-sm wrap-break-word">
             {earlierMore > 0 && <li>{`and ${earlierMore} earlier`}</li>}
             {earlier.slice(-EARLIER_SHOWN).map((booking) => (
-              <li key={booking.id}>
+              <li key={booking.id} className="py-0.5">
                 <span className="sr-only">Earlier:</span>
                 <span className="text-muted-foreground">
                   {describe(booking)}
                 </span>
+                <VisitControls booking={booking} now={now} />
               </li>
             ))}
           </ul>
@@ -159,7 +161,10 @@ function TodayRow({
         ) : (
           <ul className="text-sm wrap-break-word">
             {coming.slice(0, SHOWN).map((booking) => (
-              <li key={booking.id}>{describe(booking)}</li>
+              <li key={booking.id} className="py-0.5">
+                <span>{describe(booking)}</span>
+                <VisitControls booking={booking} now={now} />
+              </li>
             ))}
           </ul>
         )}

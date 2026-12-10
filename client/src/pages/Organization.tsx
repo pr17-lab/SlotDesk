@@ -237,6 +237,15 @@ export async function organizationAction({
       return { notice: 'Invite cancelled' };
     }
 
+    // The server says why a move is refused ("Too early to mark arrived").
+    if (intent === 'set-visit') {
+      await api(
+        `/orgs/${orgId}/bookings/${String(form.get('bookingId'))}/visit`,
+        { method: 'PUT', body: { visit: String(form.get('visit')) } },
+      );
+      return null;
+    }
+
     if (intent === 'remove-member') {
       await api(`/orgs/${orgId}/members/${String(form.get('userId'))}`, {
         method: 'DELETE',
@@ -258,6 +267,14 @@ export async function organizationAction({
       error.status === 404
     ) {
       return null;
+    }
+    if (intent === 'set-visit' && error instanceof ApiError) {
+      if (error.status === 409) {
+        return { error: error.serverError ?? error.message };
+      }
+      if (error.status === 404) {
+        return { error: 'That booking is no longer there' };
+      }
     }
     if (
       (intent === 'booking-on' || intent === 'booking-address') &&

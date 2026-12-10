@@ -511,7 +511,8 @@ it('lists the first five still to come, oldest first, and counts the rest', asyn
   expect(
     within(row)
       .getAllByRole('listitem')
-      .map((item) => item.textContent),
+      // The first span is the line itself; the buttons come after it.
+      .map((item) => item.querySelector('span')?.textContent),
   ).toEqual([
     '12:30 PM · Guest 1 · Check-up',
     '1:00 PM · Guest 2 · Check-up',
