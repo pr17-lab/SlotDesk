@@ -631,6 +631,64 @@ it.each([
   ).toBe(reason === 'No free times for this service');
 });
 
+it('says the room is not available on a closed day, by name', async () => {
+  // Wed 7 is a working weekday that the business closed.
+  open({
+    slots: [tuesdayTen],
+    openWeekdays: [1, 2, 3],
+    closedDays: ['2099-01-07'],
+  });
+
+  await loaded();
+  await pickDay('Wed 7');
+  expect(
+    screen.getByText(
+      "Consultation room isn't available on this day. Please pick another day.",
+    ),
+  ).toBeTruthy();
+  // Not the generic reasons, and no "contact the business" hint.
+  expect(screen.queryByText('No free times for this service')).toBeNull();
+  expect(screen.queryByText('Closed')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Book / })).toBeNull();
+});
+
+it('says the closed-day message only for the closed day', async () => {
+  open({
+    slots: [tuesdayTen],
+    openWeekdays: [1, 2, 3],
+    closedDays: ['2099-01-07'],
+  });
+
+  await loaded();
+  await pickDay('Wed 7');
+  await pickDay('Tue 6');
+  expect(screen.queryByText(/isn't available on this day/)).toBeNull();
+  expect(screen.getAllByRole('button', { name: /^Book / })).toHaveLength(1);
+  await pickDay('Mon 5');
+  expect(screen.getByText('No more times today')).toBeTruthy();
+  expect(screen.queryByText(/isn't available on this day/)).toBeNull();
+});
+
+it('names the chosen room in the closed-day message', async () => {
+  open(
+    {
+      resources: [room, doctor],
+      slots: [],
+      openWeekdays: [1, 2, 3],
+      closedDays: ['2099-01-07'],
+    },
+    '/book/sunrise-physio?with=r2',
+  );
+
+  await loaded();
+  await pickDay('Wed 7');
+  expect(
+    screen.getByText(
+      "Dr Mehta isn't available on this day. Please pick another day.",
+    ),
+  ).toBeTruthy();
+});
+
 // A slot at a local time on Monday 5 January in India.
 const at = (utc: string): Slot => ({
   startsAt: `2099-01-05T${utc}:00Z`,
