@@ -17,7 +17,7 @@ import {
 import { Page } from '../Page';
 import { requireUser } from '../session';
 import { localDate, zoneName } from '../time';
-import { Breadcrumb } from '../ui';
+import { Breadcrumb, SecondaryLink, Section } from '../ui';
 import { BookingPage } from './OrganizationBookingPage';
 import { Checklist } from './OrganizationChecklist';
 import { Services } from './OrganizationServices';
@@ -341,6 +341,20 @@ export function Organization() {
       )}
       {(services.length > 0 || !showChecklist) && (
         <Services services={services} isOwner={isOwner} />
+      )}
+      {!showChecklist && (
+        <Section
+          title="Patients"
+          action={
+            <SecondaryLink to={`/orgs/${org.id}/patients`} small>
+              Look up a patient
+            </SecondaryLink>
+          }
+        >
+          <p className="text-muted-foreground mt-4">
+            Find a patient by phone number and see their past bookings.
+          </p>
+        </Section>
       )}
       {(org.bookingSlug || (isOwner && !showChecklist)) && (
         <BookingPage org={org} isOwner={isOwner} />

@@ -35,6 +35,7 @@ import {
   focusStyle,
 } from '../ui';
 import { BookingDialog } from './BookingDialogs';
+import { PatientWarning, usePatientWarning } from './PatientWarning';
 import type { resourceAction } from './Resource';
 
 // A free slot or a confirmed booking, placed in one day's column.
@@ -78,12 +79,14 @@ function ScheduleSection({
 }
 
 function BookDialog({
+  orgId,
   slot,
   service,
   timeZone,
   fetcher,
   onClose,
 }: {
+  orgId: string;
   slot: Slot;
   service: Service;
   timeZone: string;
@@ -95,6 +98,9 @@ function BookDialog({
   // One key for every try in this dialog, so a retry after a lost answer
   // gets the same booking back instead of a 409.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  // What staff have typed in the phone box, to look the number up.
+  const [phone, setPhone] = useState('');
+  const patient = usePatientWarning(orgId, phone);
 
   return (
     <Modal
@@ -124,7 +130,9 @@ function BookDialog({
           required
           maxLength={20}
           hint="10-digit mobile number"
+          onChange={(event) => setPhone(event.target.value)}
         />
+        <PatientWarning patient={patient} />
         <TextField
           label="Email (optional)"
           name="customerEmail"
@@ -506,6 +514,7 @@ export function Schedule({
       {dialog?.kind === 'book' && !notice && (
         <BookDialog
           key={attempt}
+          orgId={orgId}
           slot={dialog.slot}
           service={service}
           timeZone={timeZone}
