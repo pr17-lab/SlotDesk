@@ -134,9 +134,10 @@ export async function publicBookingLoader({
   const lastDay = addDays(today, HORIZON_DAYS);
   const from = firstDay(search.get('from'), today, lastDay);
   const to = addDays(from, 6) < lastDay ? addDays(from, 6) : lastDay;
-  const { slots, openWeekdays } = await api<{
+  const { slots, openWeekdays, closedDays } = await api<{
     slots: Slot[];
     openWeekdays: number[];
+    closedDays: string[];
   }>(
     `${pageApi(slug)}/resources/${resource.id}/availability?` +
       new URLSearchParams({ serviceId: service.id, from, to }),
@@ -149,6 +150,7 @@ export async function publicBookingLoader({
     service,
     slots,
     openWeekdays,
+    closedDays,
     today,
     from,
     to,
@@ -476,6 +478,7 @@ function BookingPage({
   service,
   slots,
   openWeekdays,
+  closedDays,
   today,
   from,
   to,
@@ -522,8 +525,9 @@ function BookingPage({
     minutes: localMinutes(slot.startsAt, timeZone),
   }));
   // The page can't see bookings, so it never says a day is fully booked.
+  const closed = closedDays.includes(shownDay);
   const reason =
-    free.length === 0
+    free.length === 0 && !closed
       ? emptyDayReason({
           day: shownDay,
           today,
@@ -651,7 +655,13 @@ function BookingPage({
                 </span>
               )}
             </h3>
-            {reason ? (
+            {closed ? (
+              // A day the business closed: no reason is given, and no hint to
+              // contact them, because nothing is wrong with the page.
+              <p className="text-muted-foreground mt-1 text-sm">
+                {`${resource.name} isn't available on this day. Please pick another day.`}
+              </p>
+            ) : reason ? (
               <div className="text-muted-foreground mt-1 text-sm">
                 <p>{reason}</p>
                 {reason === 'No free times for this service' && (
