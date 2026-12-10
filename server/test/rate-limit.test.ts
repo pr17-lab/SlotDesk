@@ -171,6 +171,52 @@ describe('the limits on /api/orgs in the real app', () => {
     expect((await request(app).get('/api/orgs')).status).toBe(429);
   });
 
+  // The patient lookup is a POST that changes nothing, and the booking
+  // dialog calls it while staff type, so the write limit skips it.
+  it('does not count the patient lookup against the write limit', async () => {
+    const app = await loadApp(1, 100);
+
+    for (let i = 0; i < 4; i++) {
+      expect(
+        (await request(app).post('/api/orgs/1/patients/lookup')).status,
+      ).toBe(403);
+    }
+
+    expect((await request(app).post('/api/orgs')).status).toBe(403);
+    expect((await request(app).post('/api/orgs')).status).toBe(429);
+  });
+
+  it('counts other patient paths and other organizations paths as writes', async () => {
+    const app = await loadApp(2, 100);
+
+    expect(
+      (await request(app).post('/api/orgs/1/patients/lookup/extra')).status,
+    ).toBe(403);
+    expect(
+      (await request(app).post('/api/orgs/1/bookings/lookup')).status,
+    ).toBe(403);
+
+    expect(
+      (await request(app).post('/api/orgs/1/patients/lookup')).status,
+    ).toBe(403);
+    expect((await request(app).post('/api/orgs')).status).toBe(429);
+  });
+
+  it('still counts the patient lookup against the all-requests limit', async () => {
+    const app = await loadApp(100, 2);
+
+    expect(
+      (await request(app).post('/api/orgs/1/patients/lookup')).status,
+    ).toBe(403);
+    expect(
+      (await request(app).post('/api/orgs/1/patients/lookup')).status,
+    ).toBe(403);
+
+    expect(
+      (await request(app).post('/api/orgs/1/patients/lookup')).status,
+    ).toBe(429);
+  });
+
   // The invite routes share these counts: the same signed-in people use both.
   it('limits /api/invitations on the same counts, before the origin check', async () => {
     const app = await loadApp(2, 100);

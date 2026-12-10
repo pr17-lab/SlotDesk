@@ -16,6 +16,7 @@ import { phoneSchema } from '../phone.js';
 import { bookingsRouter, customerEmailSchema, nameSchema } from './bookings.js';
 import { orgInvitationsRouter } from './invitations.js';
 import { membersRouter } from './members.js';
+import { patientsRouter } from './patients.js';
 import { bookingSlugSchema } from './public.js';
 import { resourcesRouter } from './resources.js';
 import { sampleDataRouter } from './sample-data.js';
@@ -68,6 +69,7 @@ orgRouter.use('/invitations', orgInvitationsRouter);
 orgRouter.use('/resources', resourcesRouter);
 orgRouter.use('/services', servicesRouter);
 orgRouter.use('/bookings', bookingsRouter);
+orgRouter.use('/patients', patientsRouter);
 orgRouter.use('/sample-data', sampleDataRouter);
 
 orgRouter.get('/', async (req: Request, res: Response): Promise<void> => {
