@@ -76,7 +76,7 @@ export async function lookupPatient(
      FROM bookings
      WHERE org_id = $1 AND customer_phone_key = phone_key($2)
      GROUP BY customer_name
-     ORDER BY max(starts_at) DESC
+     ORDER BY max(starts_at) DESC, customer_name
      LIMIT ${PATIENT_NAMES_LIMIT}`,
     [orgId, phone],
   );

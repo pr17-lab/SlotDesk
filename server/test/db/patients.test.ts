@@ -211,7 +211,8 @@ describe('the phone key', () => {
            '98765 43210', '0000000000')`,
         [orgA, roomA, serviceA],
       ),
-    ).rejects.toThrow();
+      // 428C9: PostgreSQL's "generated always" error, not any other refusal.
+    ).rejects.toMatchObject({ code: '428C9' });
   });
 });
 
