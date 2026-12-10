@@ -235,7 +235,7 @@ async function renameResource(
   } catch (error) {
     return errorToData(error);
   }
-  return { notice: 'Room renamed' };
+  return { notice: 'Name changed' };
 }
 
 // The result type is written out: DaysOff reads it back through
@@ -513,9 +513,9 @@ function RenameRoom({ name }: { name: string }) {
     <fetcher.Form method="post" className={`${inlineFormStyle} mt-3 max-w-md`}>
       <input type="hidden" name="intent" value="rename" />
       <TextField
-        label="Room name"
+        label="Doctor's name"
         name="name"
-        hint="For example: Dr Mehta, or Room 2"
+        hint="For example: Dr. Mehta"
         defaultValue={name}
         required
         maxLength={100}
@@ -542,7 +542,7 @@ export function Resource() {
     <Page title={resource.name} wide>
       <Breadcrumb
         items={[
-          { label: 'Your businesses', to: '/' },
+          { label: 'Your clinics', to: '/' },
           { label: org.name, to: `/orgs/${org.id}` },
           { label: resource.name },
         ]}

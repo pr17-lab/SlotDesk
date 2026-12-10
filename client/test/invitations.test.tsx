@@ -68,9 +68,7 @@ it('shows staff no Team list and never asks for the invitations', async () => {
   open('/orgs/o1');
 
   expect(
-    await screen.findByText(
-      'No rooms or staff members yet. Ask the owner to add one.',
-    ),
+    await screen.findByText('No doctors yet. Ask the owner to add one.'),
   ).toBeTruthy();
   expect(screen.queryByRole('region', { name: 'Team' })).toBeNull();
   expect(api.callsTo('GET', '/api/orgs/o1/invitations')).toEqual([]);
@@ -274,7 +272,7 @@ it('asks before removing a staff member', async () => {
   expect(dialog.getByText('Remove Bob?')).toBeTruthy();
   expect(
     dialog.getByText(
-      'bob@example.com loses access to this business at once. You can invite them again later.',
+      'bob@example.com loses access to this clinic at once. You can invite them again later.',
     ),
   ).toBeTruthy();
   await user.click(dialog.getByRole('button', { name: 'Keep' }));
@@ -333,7 +331,7 @@ it('keeps the secret from /invite#… and moves to / with no # left', async () =
   inviteFrom(owner);
   const router = open(`/invite#${TOKEN}`);
 
-  await screen.findByRole('heading', { level: 1, name: 'Your businesses' });
+  await screen.findByRole('heading', { level: 1, name: 'Your clinics' });
   expect(sessionStorage.getItem(KEY)).toBe(TOKEN);
   expect(router.state.location.pathname).toBe('/');
   expect(router.state.location.hash).toBe('');
@@ -416,7 +414,7 @@ it('looks nothing up when no link was opened', async () => {
   const api = fakeApi({ orgs: [] });
   open('/');
 
-  await screen.findByRole('heading', { level: 1, name: 'Your businesses' });
+  await screen.findByRole('heading', { level: 1, name: 'Your clinics' });
   expect(api.callsTo('POST', '/api/invitations/lookup')).toEqual([]);
   expect(screen.queryByRole('region', { name: 'Invitation' })).toBeNull();
 });
@@ -488,7 +486,7 @@ it('keeps the invite through sign-up in the same tab and shows it afterwards', a
 // ---- Sign-in and sign-up pages when an invite is waiting ----
 
 const INVITE_LINE =
-  "You've been invited to join a business on SlotDesk. Create an account to accept. Already have one? Sign in below.";
+  "You've been invited to join a clinic on SlotDesk. Create an account to accept. Already have one? Sign in below.";
 
 // Nobody is signed in until a sign-in goes through.
 function signedOutServer() {
@@ -534,7 +532,7 @@ it('still signs in from that page', async () => {
   await user.type(screen.getByLabelText('Password'), 'a long password 123');
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
-  await screen.findByRole('heading', { level: 1, name: 'Your businesses' });
+  await screen.findByRole('heading', { level: 1, name: 'Your clinics' });
   expect(
     fetch.mock.calls.filter(([path]) => path === '/api/auth/sign-in/email'),
   ).toHaveLength(1);

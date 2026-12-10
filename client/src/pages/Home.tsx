@@ -74,7 +74,7 @@ async function answerInvite(intent: 'accept' | 'decline') {
     }
     if (error instanceof ApiError && error.status === 409) {
       forgetInviteToken();
-      return { error: "You're already in this business." };
+      return { error: "You're already in this clinic." };
     }
     return errorToData(error);
   }
@@ -103,7 +103,7 @@ async function createExample() {
     return redirect(`/orgs/${org.id}/resources/${sample.resource.id}`);
   } catch {
     return {
-      error: `${EXAMPLE_NAME} was created, but adding its sample room and service failed. Open it from the list and add them yourself.`,
+      error: `${EXAMPLE_NAME} was created, but adding its sample doctor and service failed. Open it from the list and add them yourself.`,
     };
   }
 }
@@ -176,8 +176,8 @@ export function Home() {
   const add = useInlineForm();
 
   return (
-    <Page title="Your businesses">
-      <h1 className="text-3xl font-semibold tracking-tight">Your businesses</h1>
+    <Page title="Your clinics">
+      <h1 className="text-3xl font-semibold tracking-tight">Your clinics</h1>
 
       <div className="mt-8 space-y-6">
         <InviteCard invite={invite} email={user.email} />
@@ -196,15 +196,15 @@ export function Home() {
       </div>
 
       {first ? (
-        <Section title="Create your first business">
+        <Section title="Create your first clinic">
           <p className="text-muted-foreground mt-2">
-            Add the business you take bookings for, or look around with an
-            example first.
+            Add the clinic you take bookings for, or look around with an example
+            first.
           </p>
           <fetcher.Form method="post" className="mt-4 space-y-4">
             <TextField label="Name" name="name" required maxLength={100} />
             <Button type="submit" disabled={creating}>
-              {creating ? 'Creating…' : 'Create business'}
+              {creating ? 'Creating…' : 'Create clinic'}
             </Button>
             <FormMessage result={fetcher.data} />
           </fetcher.Form>
@@ -213,7 +213,7 @@ export function Home() {
             <SecondaryButton type="submit" disabled={example.state !== 'idle'}>
               {example.state !== 'idle'
                 ? 'Creating…'
-                : 'Create an example business'}
+                : 'Create an example clinic'}
             </SecondaryButton>
           </example.Form>
           <FormMessage result={example.data} />
@@ -230,7 +230,7 @@ export function Home() {
                 autoFocus
               />
               <InlineFormButtons
-                submitLabel="Create business"
+                submitLabel="Create clinic"
                 saving={creating}
                 saved={false}
                 onClose={add.close}
@@ -238,7 +238,7 @@ export function Home() {
               <FormMessage result={fetcher.data} />
             </fetcher.Form>
           ) : (
-            <AddButton onClick={add.open}>New business</AddButton>
+            <AddButton onClick={add.open}>New clinic</AddButton>
           )}
           {/* An example business that was created but failed to fill stays
               here, now that the list has one entry. */}

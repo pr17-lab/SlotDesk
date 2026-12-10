@@ -165,10 +165,10 @@ function bookingError(error: unknown) {
     return 'Someone just booked this time. Please pick another.';
   }
   if (error.status === 422) {
-    return 'Your booking already went through with the details you first entered. If something is wrong, contact the business.';
+    return 'Your booking already went through with the details you first entered. If something is wrong, contact the clinic.';
   }
   if (error.status === 429 && error.serverError === 'Daily limit reached') {
-    return 'Online booking is paused for today. Please contact the business.';
+    return 'Online booking is paused for today. Please contact the clinic.';
   }
   if (error.status === 503) {
     return "The booking check isn't answering. Try again in a minute.";
@@ -382,9 +382,9 @@ function YouAreBooked({
   ).toISOString();
   const link = cancelLink(booked.manageToken);
   const rows = [
-    ['Business', business],
+    ['Clinic', business],
     ['Service', booked.serviceName],
-    ...(showWith ? [['With', booked.resourceName]] : []),
+    ...(showWith ? [['Doctor', booked.resourceName]] : []),
     ['When', when(startsAt)],
     ['Name', booked.customerName],
   ];
@@ -416,12 +416,12 @@ function YouAreBooked({
               {`Save this link. You can cancel online until ${when(cancelBefore)}. Anyone with it can cancel this booking.`}
             </p>
             <CopyButton text={link} />
-            <p>To change a booking, contact the business.</p>
+            <p>To change a booking, contact the clinic.</p>
           </div>
         ) : (
           <p className="mt-4">
             This booking starts within 24 hours, so it can&apos;t be cancelled
-            online. Contact the business to cancel.
+            online. Contact the clinic to cancel.
           </p>
         )}
         <div className="mt-4">
@@ -450,8 +450,7 @@ function Unavailable({
     <Page title="Online booking isn't available" brand={name}>
       <Card title="Online booking isn't available">
         <p className="text-muted-foreground mt-2">
-          This page isn't taking bookings right now. Contact the business to
-          book.
+          This page isn't taking bookings right now. Contact the clinic to book.
         </p>
         {contact && (
           <div className="mt-4">
@@ -543,7 +542,7 @@ function BookingPage({
         Pick a time that suits you. No account needed.
       </p>
       <div className="mt-4 text-sm">
-        <p className="font-medium">Contact the business</p>
+        <p className="font-medium">Contact the clinic</p>
         <ContactLines phone={page.contactPhone} email={page.contactEmail} />
       </div>
 
@@ -580,7 +579,7 @@ function BookingPage({
               </div>
               {showWith ? (
                 <div className="w-full sm:w-auto">
-                  <Label htmlFor="with">With</Label>
+                  <Label htmlFor="with">Doctor</Label>
                   <NativeSelect
                     id="with"
                     name="with"
@@ -665,7 +664,7 @@ function BookingPage({
               <div className="text-muted-foreground mt-1 text-sm">
                 <p>{reason}</p>
                 {reason === 'No free times for this service' && (
-                  <p>Try another day, or contact the business.</p>
+                  <p>Try another day, or contact the clinic.</p>
                 )}
               </div>
             ) : (

@@ -133,7 +133,7 @@ it('shows the business name, a way back and one status line', async () => {
   expect(
     await screen.findByRole('heading', { name: 'Northside Clinic' }),
   ).toBeTruthy();
-  const back = screen.getByRole('link', { name: 'Your businesses' });
+  const back = screen.getByRole('link', { name: 'Your clinics' });
   expect(back.getAttribute('href')).toBe('/');
   expect(
     screen.getByText('Owner · India Standard Time · Online booking is off'),
@@ -157,7 +157,7 @@ it('says how many zones when the rooms are in different ones', async () => {
 
   expect(
     await screen.findByText(
-      'Owner · Rooms in 2 time zones · Online booking is off',
+      'Owner · Doctors in 2 time zones · Online booking is off',
     ),
   ).toBeTruthy();
 });
@@ -176,11 +176,11 @@ it('guides a new business through four steps, with one solid button', async () =
   open();
 
   const list = await screen.findByRole('region', {
-    name: 'Set up your business',
+    name: 'Set up your clinic',
   });
   expect(within(list).getAllByRole('listitem')).toHaveLength(4);
   expect(
-    within(list).getByRole('button', { name: 'Add a room or staff member' }),
+    within(list).getByRole('button', { name: 'Add a doctor' }),
   ).toBeTruthy();
   expect(
     within(list).getByRole('button', { name: 'Add a service' }),
@@ -191,7 +191,7 @@ it('guides a new business through four steps, with one solid button', async () =
   expect(within(list).getByText('Optional')).toBeTruthy();
   // The next step is the page's one solid button.
   expect(solid().map((element) => element.textContent)).toEqual([
-    'Add a room or staff member',
+    'Add a doctor',
   ]);
 });
 
@@ -199,7 +199,7 @@ it('hides the sections that have nothing in them while the checklist shows', asy
   fakeApi({ orgs: [owner] });
   open();
 
-  await screen.findByRole('region', { name: 'Set up your business' });
+  await screen.findByRole('region', { name: 'Set up your clinic' });
   noSection('Today');
   noSection('Services');
   noSection('Booking page');
@@ -210,11 +210,11 @@ it('shows a section that has content, with its own add button', async () => {
   fakeApi({ orgs: [owner], resources: [room] });
   open();
 
-  await screen.findByRole('region', { name: 'Set up your business' });
+  await screen.findByRole('region', { name: 'Set up your clinic' });
   expect(section('Today').getByRole('link', { name: 'Room 1' })).toBeTruthy();
   expect(
     section('Today').getByRole('button', {
-      name: 'Add a room or staff member',
+      name: 'Add a doctor',
     }),
   ).toBeTruthy();
   noSection('Services');
@@ -226,17 +226,13 @@ it('adds the first room inside the checklist, then points at its hours', async (
   open();
 
   const list = await screen.findByRole('region', {
-    name: 'Set up your business',
+    name: 'Set up your clinic',
   });
-  await user.click(
-    within(list).getByRole('button', { name: 'Add a room or staff member' }),
-  );
-  await user.type(within(list).getByLabelText('Name'), 'Studio');
-  await user.click(within(list).getByRole('button', { name: 'Add room' }));
+  await user.click(within(list).getByRole('button', { name: 'Add a doctor' }));
+  await user.type(within(list).getByLabelText("Doctor's name"), 'Studio');
+  await user.click(within(list).getByRole('button', { name: 'Add doctor' }));
 
-  expect(
-    await within(list).findByText('Room or staff member added'),
-  ).toBeTruthy();
+  expect(await within(list).findByText('Doctor added')).toBeTruthy();
   expect(api.callsTo('POST', '/api/orgs/o1/resources')[0]!.body).toEqual({
     name: 'Studio',
     timeZone: 'Asia/Kolkata',
@@ -252,12 +248,12 @@ it('points step 2 at the first room without hours and counts from the data', asy
   open();
 
   const list = await screen.findByRole('region', {
-    name: 'Set up your business',
+    name: 'Set up your clinic',
   });
   const link = within(list).getByRole('link', { name: 'Set hours for Room 1' });
   expect(link.getAttribute('href')).toBe('/orgs/o1/resources/r1');
   expect(
-    within(list).getByText("Working hours are set on each room's page."),
+    within(list).getByText("Working hours are set on each doctor's page."),
   ).toBeTruthy();
   expect(within(list).getByText('2 of 2 still need them')).toBeTruthy();
 });
@@ -272,7 +268,7 @@ it('names the one room that still needs hours', async () => {
 
   // Room 1 has hours, Room 2 has none: the checklist still waits for a service.
   const list = await screen.findByRole('region', {
-    name: 'Set up your business',
+    name: 'Set up your clinic',
   });
   expect(within(list).getByText('1 of 2 still needs them')).toBeTruthy();
   const link = within(list).getByRole('link', { name: 'Set hours for Room 2' });
@@ -285,7 +281,7 @@ it('adds the first service inside the checklist', async () => {
   open();
 
   const list = await screen.findByRole('region', {
-    name: 'Set up your business',
+    name: 'Set up your clinic',
   });
   await user.click(within(list).getByRole('button', { name: 'Add a service' }));
   await user.type(within(list).getByLabelText('Name'), 'Check-up');
@@ -304,7 +300,7 @@ it('turns on the booking page from the checklist, with an address made from the 
   open();
 
   const list = await screen.findByRole('region', {
-    name: 'Set up your business',
+    name: 'Set up your clinic',
   });
   await user.click(
     within(list).getByRole('button', { name: 'Turn on your booking page' }),
@@ -330,7 +326,7 @@ it('goes away once there is a room with hours and a service, and never waits for
   open();
 
   await screen.findByRole('heading', { name: 'Northside Clinic' });
-  noSection('Set up your business');
+  noSection('Set up your clinic');
 });
 
 it('does not come back when a later room has no hours yet', async () => {
@@ -342,7 +338,7 @@ it('does not come back when a later room has no hours yet', async () => {
   open();
 
   await screen.findByRole('link', { name: 'Room 2' });
-  noSection('Set up your business');
+  noSection('Set up your clinic');
   const row = screen.getByRole('link', { name: 'Room 2' }).closest('li')!;
   expect(
     within(row).getByText(
@@ -356,12 +352,10 @@ it('never shows staff the checklist, and says what is missing', async () => {
   open();
 
   expect(
-    await screen.findByText(
-      'No rooms or staff members yet. Ask the owner to add one.',
-    ),
+    await screen.findByText('No doctors yet. Ask the owner to add one.'),
   ).toBeTruthy();
   expect(screen.getByText('No services yet.')).toBeTruthy();
-  noSection('Set up your business');
+  noSection('Set up your clinic');
   noSection('Team');
   expect(screen.queryByRole('button', { name: /^Add / })).toBeNull();
 });
@@ -589,30 +583,32 @@ it('adds a room on demand with the browser zone, and stays open for the next one
   open();
 
   const todaySection = await screen.findByRole('region', { name: 'Today' });
-  expect(within(todaySection).queryByLabelText('Name')).toBeNull();
+  expect(within(todaySection).queryByLabelText("Doctor's name")).toBeNull();
   await user.click(
     within(todaySection).getByRole('button', {
-      name: 'Add a room or staff member',
+      name: 'Add a doctor',
     }),
   );
-  await user.type(within(todaySection).getByLabelText('Name'), 'Room 2');
+  await user.type(
+    within(todaySection).getByLabelText("Doctor's name"),
+    'Room 2',
+  );
   await user.click(
-    within(todaySection).getByRole('button', { name: 'Add room' }),
+    within(todaySection).getByRole('button', { name: 'Add doctor' }),
   );
 
-  expect(
-    await within(todaySection).findByText('Room or staff member added'),
-  ).toBeTruthy();
+  expect(await within(todaySection).findByText('Doctor added')).toBeTruthy();
   expect(api.callsTo('POST', '/api/orgs/o1/resources')[0]!.body).toEqual({
     name: 'Room 2',
     timeZone: 'Asia/Kolkata',
   });
   // Still open, the name cleared, and Cancel now reads Done.
   expect(
-    (within(todaySection).getByLabelText('Name') as HTMLInputElement).value,
+    (within(todaySection).getByLabelText("Doctor's name") as HTMLInputElement)
+      .value,
   ).toBe('');
   await user.click(within(todaySection).getByRole('button', { name: 'Done' }));
-  expect(within(todaySection).queryByLabelText('Name')).toBeNull();
+  expect(within(todaySection).queryByLabelText("Doctor's name")).toBeNull();
 });
 
 it('closes the add-room row with Cancel and sends nothing', async () => {
@@ -623,14 +619,14 @@ it('closes the add-room row with Cancel and sends nothing', async () => {
   const todaySection = await screen.findByRole('region', { name: 'Today' });
   await user.click(
     within(todaySection).getByRole('button', {
-      name: 'Add a room or staff member',
+      name: 'Add a doctor',
     }),
   );
   await user.click(
     within(todaySection).getByRole('button', { name: 'Cancel' }),
   );
 
-  expect(within(todaySection).queryByLabelText('Name')).toBeNull();
+  expect(within(todaySection).queryByLabelText("Doctor's name")).toBeNull();
   expect(api.callsTo('POST', '/api/orgs/o1/resources')).toEqual([]);
 });
 
@@ -639,9 +635,7 @@ it('starts the time zone picker on the browser zone, mapped', async () => {
   const user = userEvent.setup();
   open();
 
-  await user.click(
-    await screen.findByRole('button', { name: 'Add a room or staff member' }),
-  );
+  await user.click(await screen.findByRole('button', { name: 'Add a doctor' }));
   const picker = await screen.findByRole('combobox', { name: 'Time zone' });
   expect((picker as HTMLInputElement).value).toBe('Asia/Kolkata');
 });
@@ -653,9 +647,7 @@ it('filters the picker as you type and sends the picked zone', async () => {
   const user = userEvent.setup();
   open();
 
-  await user.click(
-    await screen.findByRole('button', { name: 'Add a room or staff member' }),
-  );
+  await user.click(await screen.findByRole('button', { name: 'Add a doctor' }));
   const picker = await screen.findByRole('combobox', { name: 'Time zone' });
   await user.clear(picker);
   await user.type(picker, 'kolk');
@@ -663,10 +655,10 @@ it('filters the picker as you type and sends the picked zone', async () => {
   expect(option.textContent).toContain('GMT+05:30');
   await user.click(option);
 
-  await user.type(screen.getByLabelText('Name'), 'Room 3');
-  await user.click(screen.getByRole('button', { name: 'Add room' }));
+  await user.type(screen.getByLabelText("Doctor's name"), 'Room 3');
+  await user.click(screen.getByRole('button', { name: 'Add doctor' }));
 
-  await screen.findByText('Room or staff member added');
+  await screen.findByText('Doctor added');
   expect(api.callsTo('POST', '/api/orgs/o1/resources')[0]!.body).toEqual({
     name: 'Room 3',
     timeZone: 'Asia/Kolkata',
@@ -678,9 +670,7 @@ it('shows at most 50 zones and says when none match', async () => {
   const user = userEvent.setup();
   open();
 
-  await user.click(
-    await screen.findByRole('button', { name: 'Add a room or staff member' }),
-  );
+  await user.click(await screen.findByRole('button', { name: 'Add a doctor' }));
   const picker = await screen.findByRole('combobox', { name: 'Time zone' });
   await user.clear(picker);
   await user.type(picker, 'a');
@@ -916,7 +906,7 @@ it('shows the real address with the changeable part marked, as plain text', asyn
   open();
 
   const page = await screen.findByRole('region', { name: 'Booking page' });
-  expect(within(page).getByText('Customers book at')).toBeTruthy();
+  expect(within(page).getByText('Patients book at')).toBeTruthy();
   const mark = page.querySelector('mark');
   expect(mark?.textContent).toBe('northside');
   expect(mark?.parentElement?.textContent).toBe(
@@ -975,7 +965,7 @@ it('asks before turning the booking page off, with the safe choice focused', asy
     name: 'Turn off the booking page?',
   });
   expect(dialog.textContent).toContain(
-    "Customers can't book online, and http://localhost:3000/book/northside stops working. Another business could take this address. Bookings already made stay, and their cancel links keep working.",
+    "Patients can't book online, and http://localhost:3000/book/northside stops working. Another clinic could take this address. Bookings already made stay, and their cancel links keep working.",
   );
   const keep = within(dialog).getByRole('button', { name: 'Keep it on' });
   await hasFocus(keep);
@@ -1027,7 +1017,7 @@ it('asks before changing the address, showing it as it will be saved', async () 
     name: 'Change the address?',
   });
   expect(dialog.textContent).toContain(
-    'http://localhost:3000/book/northside stops working, including links you have shared. Customers will book at http://localhost:3000/book/north-clinic. Cancel links keep working.',
+    'http://localhost:3000/book/northside stops working, including links you have shared. Patients will book at http://localhost:3000/book/north-clinic. Cancel links keep working.',
   );
   await hasFocus(
     within(dialog).getByRole('button', { name: 'Keep old address' }),
@@ -1122,7 +1112,7 @@ it('offers an owner with the page off an address made from the name, in a neutra
   const page = await screen.findByRole('region', { name: 'Booking page' });
   const box = within(page);
   const line = box.getByText(
-    "Your booking page is off. Customers can't book online.",
+    "Your booking page is off. Patients can't book online.",
   );
   expect(
     (box.getByLabelText('Booking page address') as HTMLInputElement).value,
@@ -1233,7 +1223,7 @@ it('asks for a phone and an optional email when turning the page on, and sends t
   const box = within(
     await screen.findByRole('region', { name: 'Booking page' }),
   );
-  expect(box.getByText('Shown to your customers')).toBeTruthy();
+  expect(box.getByText('Shown to your patients')).toBeTruthy();
   const phone = box.getByLabelText('Phone number') as HTMLInputElement;
   expect(phone.required).toBe(true);
   // What is already saved is filled in.
@@ -1402,7 +1392,7 @@ it('has exactly one solid button on a new business', async () => {
   // A new business: the next checklist step.
   fakeApi({ orgs: [owner] });
   open();
-  await screen.findByRole('region', { name: 'Set up your business' });
+  await screen.findByRole('region', { name: 'Set up your clinic' });
   expect(solid()).toHaveLength(1);
 });
 
@@ -1414,7 +1404,7 @@ it('makes the submit of an opened inline form solid, but not a form that is alwa
   await screen.findByRole('link', { name: 'Open schedule' });
   await user.click(
     section('Today').getByRole('button', {
-      name: 'Add a room or staff member',
+      name: 'Add a doctor',
     }),
   );
   await user.click(
@@ -1428,7 +1418,7 @@ it('makes the submit of an opened inline form solid, but not a form that is alwa
   ).toBeTruthy();
   expect(solid().map((element) => element.textContent)).toEqual([
     'Open schedule',
-    'Add room',
+    'Add doctor',
     'Save',
     'Add service',
   ]);

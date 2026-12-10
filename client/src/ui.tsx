@@ -525,7 +525,7 @@ export function ContactLines({
           </a>
         </p>
       ) : (
-        <p>This business hasn&apos;t added a phone number yet.</p>
+        <p>This clinic hasn&apos;t added a phone number yet.</p>
       )}
       {email && (
         <p>

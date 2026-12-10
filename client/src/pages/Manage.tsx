@@ -101,7 +101,7 @@ function ManageLink({ token }: { token: string }) {
       <Page title="This link doesn't work">
         <Card title="This link doesn't work">
           <p className="mt-2">
-            To change or cancel a booking, contact the business.
+            To change or cancel a booking, contact the clinic.
           </p>
         </Card>
       </Page>
@@ -169,7 +169,7 @@ function ManagedBooking({
         <dl className="divide-border mt-4 divide-y">
           {[
             ['Service', upcoming.serviceName],
-            ['With', upcoming.resourceName],
+            ['Doctor', upcoming.resourceName],
             ['When', when(upcoming.startsAt, upcoming.timeZone)],
           ].map(([label, value]) => (
             <div key={label} className="flex gap-4 py-2">
@@ -206,7 +206,7 @@ function ManagedBooking({
       ) : (
         <p className="mt-4">
           Online cancelling closed 24 hours before your booking. To cancel,
-          contact the business.
+          contact the clinic.
         </p>
       )}
       {isOver && booking.bookingSlug && (
@@ -218,7 +218,7 @@ function ManagedBooking({
         </Link>
       )}
 
-      <Section title="Contact the business">
+      <Section title="Contact the clinic">
         {/* Tall enough to tap on a phone. */}
         <div className="mt-2 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center">
           <ContactLines

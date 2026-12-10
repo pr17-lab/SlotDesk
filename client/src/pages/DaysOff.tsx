@@ -46,7 +46,7 @@ export function DaysOff({
   return (
     <Card title="Days off" icon={CalendarOff}>
       <p className="text-muted-foreground mt-1 text-sm">
-        Close a day when the room is not taking bookings, like leave. Bookings
+        Close a day when the doctor is not taking bookings, like leave. Bookings
         already on that day stay until you cancel them.
       </p>
       <fetcher.Form method="post" className="mt-4 space-y-4">

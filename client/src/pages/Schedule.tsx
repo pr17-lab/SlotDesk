@@ -117,7 +117,7 @@ function BookDialog({
         <input type="hidden" name="timeZone" value={timeZone} />
         <input type="hidden" name="serviceId" value={service.id} />
         <TextField
-          label="Name"
+          label="Patient's name"
           name="customerName"
           required
           maxLength={100}
@@ -225,13 +225,13 @@ export function Schedule({
     return (
       <ScheduleSection>
         <p className="mt-2">
-          Add a service on the business page to start booking.
+          Add a service on the clinic page to start booking.
         </p>
         <Link
           to={`/orgs/${orgId}`}
           className={`text-primary mt-2 inline-block rounded-lg font-medium hover:underline ${focusStyle}`}
         >
-          Go to the business page
+          Go to the clinic page
         </Link>
       </ScheduleSection>
     );

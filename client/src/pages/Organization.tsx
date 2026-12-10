@@ -147,7 +147,7 @@ export async function organizationAction({
         method: 'POST',
         body: { name, timeZone },
       });
-      return { notice: 'Room or staff member added' };
+      return { notice: 'Doctor added' };
     }
 
     if (intent === 'add-service' || intent === 'edit-service') {
@@ -297,7 +297,7 @@ function statusLine(org: Org, rooms: Room[]) {
     ? null
     : zones.length === 1
       ? zoneName(only)
-      : `Rooms in ${zones.length} time zones`;
+      : `Doctors in ${zones.length} time zones`;
   return [
     org.role === 'owner' ? 'Owner' : 'Staff',
     zone,
@@ -320,7 +320,7 @@ export function Organization() {
   return (
     <Page title={org.name}>
       <Breadcrumb
-        items={[{ label: 'Your businesses', to: '/' }, { label: org.name }]}
+        items={[{ label: 'Your clinics', to: '/' }, { label: org.name }]}
       />
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">{org.name}</h1>
       <p className="text-muted-foreground mt-1">{statusLine(org, rooms)}</p>

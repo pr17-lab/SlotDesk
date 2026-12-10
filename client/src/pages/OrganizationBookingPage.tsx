@@ -40,7 +40,7 @@ export function suggestAddress(name: string) {
 function ContactFields({ org }: { org: Org }) {
   return (
     <>
-      <p className="font-medium">Shown to your customers</p>
+      <p className="font-medium">Shown to your patients</p>
       <TextField
         label="Phone number"
         name="contactPhone"
@@ -48,7 +48,7 @@ function ContactFields({ org }: { org: Org }) {
         defaultValue={org.contactPhone ?? ''}
         required
         maxLength={20}
-        hint="Customers call this number to change or cancel a booking."
+        hint="Patients call this number to change or cancel a booking."
       />
       <TextField
         label="Email (optional)"
@@ -182,8 +182,8 @@ function ConfirmChange({
     >
       <p className="mt-2 wrap-break-word">
         {off
-          ? `Customers can't book online, and ${oldAddress} stops working. Another business could take this address. Bookings already made stay, and their cancel links keep working.`
-          : `${oldAddress} stops working, including links you have shared. Customers will book at ${newAddress}. Cancel links keep working.`}
+          ? `Patients can't book online, and ${oldAddress} stops working. Another clinic could take this address. Bookings already made stay, and their cancel links keep working.`
+          : `${oldAddress} stops working, including links you have shared. Patients will book at ${newAddress}. Cancel links keep working.`}
       </p>
       <fetcher.Form method="post" className="mt-4 space-y-4">
         <input
@@ -247,13 +247,13 @@ function ContactDetails({
   }
   return (
     <div className="space-y-2">
-      <p className="text-muted-foreground text-sm">Shown to your customers</p>
+      <p className="text-muted-foreground text-sm">Shown to your patients</p>
       {org.contactPhone ? (
         <p>{`Phone: ${org.contactPhone}`}</p>
       ) : (
         <p>
           {isOwner
-            ? 'No phone number yet. Customers are told this business has not added one.'
+            ? 'No phone number yet. Patients are told this clinic has not added one.'
             : 'No phone number yet.'}
         </p>
       )}
@@ -301,7 +301,7 @@ export function BookingPage({ org, isOwner }: { org: Org; isOwner: boolean }) {
       {slug ? (
         <div className="mt-4 space-y-4">
           <div>
-            <p className="text-muted-foreground text-sm">Customers book at</p>
+            <p className="text-muted-foreground text-sm">Patients book at</p>
             <p className="break-all">
               {address}
               <mark className="bg-accent text-primary rounded px-1 font-medium">
@@ -346,7 +346,7 @@ export function BookingPage({ org, isOwner }: { org: Org; isOwner: boolean }) {
         </div>
       ) : (
         <div className="bg-card border-border mt-4 space-y-4 rounded-xl border p-4">
-          <p>Your booking page is off. Customers can&apos;t book online.</p>
+          <p>Your booking page is off. Patients can&apos;t book online.</p>
           <BookingAddressForm
             fetcher={fetcher}
             org={org}

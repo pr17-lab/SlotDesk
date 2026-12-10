@@ -82,28 +82,26 @@ it('lists organizations as links with role badges', async () => {
   expect(screen.getByText('Staff')).toBeTruthy();
 });
 
-it('welcomes a user with no businesses and shows the form', async () => {
+it('welcomes a user with no clinics and shows the form', async () => {
   fakeApi();
   openHome();
 
   expect(
     await screen.findByRole('heading', {
       level: 2,
-      name: 'Create your first business',
+      name: 'Create your first clinic',
     }),
   ).toBeTruthy();
   expect(screen.getByLabelText('Name')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Create business' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Create clinic' })).toBeTruthy();
 });
 
-it('creates a business and opens its page', async () => {
+it('creates a clinic and opens its page', async () => {
   const api = fakeApi();
   openHome();
 
   await userEvent.type(await screen.findByLabelText('Name'), 'Dental Care');
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Create business' }),
-  );
+  await userEvent.click(screen.getByRole('button', { name: 'Create clinic' }));
 
   expect(
     await screen.findByRole('heading', { name: 'Dental Care' }),
@@ -146,7 +144,7 @@ it('shows no loading bar on a page that is idle', async () => {
   fakeApi();
   openHome();
 
-  await screen.findByRole('heading', { name: 'Create your first business' });
+  await screen.findByRole('heading', { name: 'Create your first clinic' });
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
@@ -164,7 +162,7 @@ it('explains the slow first load while the session is checked', async () => {
   expect(screen.getByRole('status')).toBeTruthy();
   release();
   expect(
-    await screen.findByRole('heading', { name: 'Create your first business' }),
+    await screen.findByRole('heading', { name: 'Create your first clinic' }),
   ).toBeTruthy();
   expect(screen.queryByText('Starting SlotDesk')).toBeNull();
 });
@@ -238,13 +236,13 @@ function browserZoneIs(timeZone: string) {
   );
 }
 
-it('creates an example business with sample data and opens its room', async () => {
+it('creates an example clinic with sample data and opens its doctor', async () => {
   browserZoneIs('Asia/Calcutta');
   const api = fakeApi();
   openHome();
 
   await userEvent.click(
-    await screen.findByRole('button', { name: 'Create an example business' }),
+    await screen.findByRole('button', { name: 'Create an example clinic' }),
   );
 
   expect(
@@ -258,28 +256,28 @@ it('creates an example business with sample data and opens its room', async () =
   expect(samples[0]!.body).toEqual({ timeZone: 'Asia/Kolkata' });
 });
 
-it('offers the example business only while there are no businesses', async () => {
+it('offers the example clinic only while there are no clinics', async () => {
   fakeApi({ orgs: [{ id: 'o1', name: 'Northside Clinic', role: 'owner' }] });
   openHome();
 
   await screen.findByRole('link', { name: 'Northside Clinic' });
   expect(
-    screen.queryByRole('button', { name: 'Create an example business' }),
+    screen.queryByRole('button', { name: 'Create an example clinic' }),
   ).toBeNull();
 });
 
-it('keeps the empty example business and says so when its sample data fails', async () => {
+it('keeps the empty example clinic and says so when its sample data fails', async () => {
   browserZoneIs('Asia/Calcutta');
   const api = fakeApi();
   api.failNext('POST', '/api/orgs/new1/sample-data', 500, {});
   openHome();
 
   await userEvent.click(
-    await screen.findByRole('button', { name: 'Create an example business' }),
+    await screen.findByRole('button', { name: 'Create an example clinic' }),
   );
 
   expect((await screen.findByRole('alert')).textContent).toBe(
-    'Example Clinic was created, but adding its sample room and service failed. Open it from the list and add them yourself.',
+    'Example Clinic was created, but adding its sample doctor and service failed. Open it from the list and add them yourself.',
   );
   expect(
     await screen.findByRole('link', { name: 'Example Clinic' }),

@@ -115,7 +115,7 @@ it('shows the business, its service and the free times by day', async () => {
   const service = screen.getByLabelText('Service') as HTMLSelectElement;
   expect(service.selectedOptions[0].textContent).toBe('Consultation · 30 min');
   // One resource, so nothing to choose.
-  expect(screen.queryByLabelText('With')).toBeNull();
+  expect(screen.queryByLabelText('Doctor')).toBeNull();
   expect(shownDay()).toBe('Mon 5 JanToday');
   expect(
     screen.getByRole('button', { name: 'Book 9:30 AM on Monday 5 January' }),
@@ -149,10 +149,10 @@ it('finds the business from a link typed in capitals', async () => {
   ).toBeTruthy();
 });
 
-it('offers "With" when there is more than one resource', async () => {
+it('offers "Doctor" when there is more than one doctor', async () => {
   const api = open({ resources: [room, doctor] });
 
-  const choice = (await screen.findByLabelText('With')) as HTMLSelectElement;
+  const choice = (await screen.findByLabelText('Doctor')) as HTMLSelectElement;
   expect([...choice.options].map((option) => option.textContent)).toEqual([
     'Consultation room',
     'Dr Mehta',
@@ -184,7 +184,7 @@ it.each([
   ).toBeTruthy();
   expect(
     screen.getByText(
-      "This page isn't taking bookings right now. Contact the business to book.",
+      "This page isn't taking bookings right now. Contact the clinic to book.",
     ),
   ).toBeTruthy();
   expect(
@@ -226,7 +226,7 @@ it('books a time and shows what was booked', async () => {
   // 9:00 is less than 24 hours away, so there is no cancel link.
   expect(
     card.getByText(
-      "This booking starts within 24 hours, so it can't be cancelled online. Contact the business to cancel.",
+      "This booking starts within 24 hours, so it can't be cancelled online. Contact the clinic to cancel.",
     ),
   ).toBeTruthy();
   expect(card.queryByLabelText('Your cancel link')).toBeNull();
@@ -276,8 +276,9 @@ it('shows a cancel link for a booking more than 24 hours away', async () => {
     ),
   ).toBeTruthy();
   expect(
-    card.getByText('To change a booking, contact the business.'),
+    card.getByText('To change a booking, contact the clinic.'),
   ).toBeTruthy();
+  expect(card.getByText('Clinic')).toBeTruthy();
 
   await user.click(card.getByRole('button', { name: 'Copy link' }));
   expect(await navigator.clipboard.readText()).toBe(link);
@@ -314,7 +315,7 @@ it.each([
   [
     429,
     { error: 'Daily limit reached' },
-    'Online booking is paused for today. Please contact the business.',
+    'Online booking is paused for today. Please contact the clinic.',
   ],
   [
     429,
@@ -495,7 +496,7 @@ it('says the booking already went through for a 422', async () => {
   await userEvent.click(dialog().getByRole('button', { name: 'Book' }));
 
   expect((await dialog().findByRole('alert')).textContent).toBe(
-    'Your booking already went through with the details you first entered. If something is wrong, contact the business.',
+    'Your booking already went through with the details you first entered. If something is wrong, contact the clinic.',
   );
 });
 
@@ -516,7 +517,7 @@ it('says so when the business has no phone, and shows no empty email', async () 
 
   await loaded();
   expect(
-    screen.getByText("This business hasn't added a phone number yet."),
+    screen.getByText("This clinic hasn't added a phone number yet."),
   ).toBeTruthy();
   expect(screen.queryByText(/^Email:/)).toBeNull();
 });
@@ -627,7 +628,7 @@ it.each([
   // A customer can't see bookings, so the page never claims there are any.
   expect(screen.queryByText('Fully booked')).toBeNull();
   expect(
-    screen.queryByText('Try another day, or contact the business.') !== null,
+    screen.queryByText('Try another day, or contact the clinic.') !== null,
   ).toBe(reason === 'No free times for this service');
 });
 
@@ -646,7 +647,7 @@ it('says the room is not available on a closed day, by name', async () => {
       "Consultation room isn't available on this day. Please pick another day.",
     ),
   ).toBeTruthy();
-  // Not the generic reasons, and no "contact the business" hint.
+  // Not the generic reasons, and no "contact the clinic" hint.
   expect(screen.queryByText('No free times for this service')).toBeNull();
   expect(screen.queryByText('Closed')).toBeNull();
   expect(screen.queryByRole('button', { name: /^Book / })).toBeNull();

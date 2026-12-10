@@ -27,8 +27,8 @@ it('titles the home page and appears once in the document', async () => {
   fakeApi({ orgs: [clinic, studio] });
   openAt('/');
 
-  await screen.findByRole('heading', { level: 1, name: 'Your businesses' });
-  expect(document.title).toBe('Your businesses · SlotDesk');
+  await screen.findByRole('heading', { level: 1, name: 'Your clinics' });
+  expect(document.title).toBe('Your clinics · SlotDesk');
   expect(document.querySelectorAll('title')).toHaveLength(1);
 });
 
@@ -141,7 +141,7 @@ it('shows the list after signing in when there are two businesses', async () => 
   await signIn();
 
   expect(
-    await screen.findByRole('heading', { level: 1, name: 'Your businesses' }),
+    await screen.findByRole('heading', { level: 1, name: 'Your clinics' }),
   ).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Northside Clinic' })).toBeTruthy();
 });
@@ -152,7 +152,7 @@ it('shows the home page after signing in when an invitation is waiting', async (
   await signIn();
 
   expect(
-    await screen.findByRole('heading', { level: 1, name: 'Your businesses' }),
+    await screen.findByRole('heading', { level: 1, name: 'Your clinics' }),
   ).toBeTruthy();
   expect(screen.getByText('Harbour Studio')).toBeTruthy();
 });
@@ -162,59 +162,57 @@ it('still shows the list when someone with one business opens the home page', as
   openAt('/');
 
   expect(
-    await screen.findByRole('heading', { level: 1, name: 'Your businesses' }),
+    await screen.findByRole('heading', { level: 1, name: 'Your clinics' }),
   ).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Northside Clinic' })).toBeTruthy();
 });
 
 // ---- Words on the home page ----
 
-it('speaks of businesses, never organizations, and does not repeat the email', async () => {
+it('speaks of clinics, never organizations, and does not repeat the email', async () => {
   fakeApi();
   openAt('/');
 
   await screen.findByRole('heading', {
     level: 2,
-    name: 'Create your first business',
+    name: 'Create your first clinic',
   });
   const main = within(screen.getByRole('main'));
-  expect(main.getByRole('button', { name: 'Create business' })).toBeTruthy();
-  expect(main.getByRole('button', { name: 'Create an example business' }));
+  expect(main.getByRole('button', { name: 'Create clinic' })).toBeTruthy();
+  expect(main.getByRole('button', { name: 'Create an example clinic' }));
   expect(screen.getByRole('main').textContent).not.toMatch(/organi[sz]ation/i);
   expect(screen.queryByText(/Signed in as/)).toBeNull();
   // The header still says who is signed in.
   expect(screen.getByText('asha@example.com')).toBeTruthy();
 });
 
-it('hides the form behind a "New business" button once there is a business', async () => {
+it('hides the form behind a "New clinic" button once there is a clinic', async () => {
   fakeApi({ orgs: [clinic] });
   openAt('/');
 
   await screen.findByRole('link', { name: 'Northside Clinic' });
   const main = within(screen.getByRole('main'));
-  expect(main.getByRole('button', { name: 'New business' })).toBeTruthy();
-  expect(main.queryByRole('heading', { name: 'New business' })).toBeNull();
+  expect(main.getByRole('button', { name: 'New clinic' })).toBeTruthy();
+  expect(main.queryByRole('heading', { name: 'New clinic' })).toBeNull();
   expect(main.queryByLabelText('Name')).toBeNull();
-  expect(main.queryByRole('button', { name: 'Create business' })).toBeNull();
+  expect(main.queryByRole('button', { name: 'Create clinic' })).toBeNull();
   expect(
-    main.queryByRole('button', { name: 'Create an example business' }),
+    main.queryByRole('button', { name: 'Create an example clinic' }),
   ).toBeNull();
   expect(screen.getByRole('main').textContent).not.toMatch(/organi[sz]ation/i);
 });
 
-it('opens the form from "New business", focused, and creates the business', async () => {
+it('opens the form from "New clinic", focused, and creates the clinic', async () => {
   const api = fakeApi({ orgs: [clinic] });
   openAt('/');
 
   await userEvent.click(
-    await screen.findByRole('button', { name: 'New business' }),
+    await screen.findByRole('button', { name: 'New clinic' }),
   );
   const name = screen.getByLabelText('Name');
   expect(document.activeElement).toBe(name);
   await userEvent.type(name, 'Dental Care');
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Create business' }),
-  );
+  await userEvent.click(screen.getByRole('button', { name: 'Create clinic' }));
 
   expect(
     await screen.findByRole('heading', { name: 'Dental Care' }),
@@ -224,17 +222,17 @@ it('opens the form from "New business", focused, and creates the business', asyn
   });
 });
 
-it('closes the "New business" form again with Cancel', async () => {
+it('closes the "New clinic" form again with Cancel', async () => {
   fakeApi({ orgs: [clinic] });
   openAt('/');
 
   await userEvent.click(
-    await screen.findByRole('button', { name: 'New business' }),
+    await screen.findByRole('button', { name: 'New clinic' }),
   );
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
   expect(screen.queryByLabelText('Name')).toBeNull();
-  expect(screen.getByRole('button', { name: 'New business' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'New clinic' })).toBeTruthy();
 });
 
 // ---- Error and not-found pages ----

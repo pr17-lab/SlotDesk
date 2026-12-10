@@ -112,7 +112,10 @@ async function fillAndBook() {
   const dialog = await screen.findByRole('dialog', {
     name: 'Book 9:00 AM, Monday 5 January',
   });
-  await userEvent.type(within(dialog).getByLabelText('Name'), 'Ravi Kumar');
+  await userEvent.type(
+    within(dialog).getByLabelText("Patient's name"),
+    'Ravi Kumar',
+  );
   await userEvent.type(
     within(dialog).getByLabelText('Phone number'),
     '98765 43210',
@@ -266,7 +269,9 @@ it('puts the cursor in Name when the dialog opens', async () => {
 
   const dialog = await screen.findByRole('dialog');
   await waitFor(() =>
-    expect(document.activeElement).toBe(within(dialog).getByLabelText('Name')),
+    expect(document.activeElement).toBe(
+      within(dialog).getByLabelText("Patient's name"),
+    ),
   );
 });
 
@@ -566,7 +571,7 @@ it('has the new breadcrumb and the zone in words under the room name', async () 
   await waitForPage();
 
   const trail = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
-  expect(trail.getByRole('link', { name: 'Your businesses' })).toBeTruthy();
+  expect(trail.getByRole('link', { name: 'Your clinics' })).toBeTruthy();
   expect(trail.queryByText('Organizations')).toBeNull();
   expect(screen.getByText('India Standard Time')).toBeTruthy();
   expect(screen.queryByText('Asia/Kolkata')).toBeNull();

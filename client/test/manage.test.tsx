@@ -61,7 +61,7 @@ const TAKEN_PLACE = 'This booking has already taken place.';
 const dialog = () => within(screen.getByRole('dialog'));
 
 const CLOSED =
-  'Online cancelling closed 24 hours before your booking. To cancel, contact the business.';
+  'Online cancelling closed 24 hours before your booking. To cancel, contact the clinic.';
 
 // 7:30 AM on Monday 5 January 2099 in India.
 beforeEach(() => {
@@ -81,6 +81,7 @@ it('shows the booking, sending the secret in the body only', async () => {
   const booking = await card();
   expect(screen.getByRole('banner').textContent).toBe('Sunrise Physio');
   expect(booking.getByText('Consultation')).toBeTruthy();
+  expect(booking.getByText('Doctor')).toBeTruthy();
   expect(booking.getByText('Dr Mehta')).toBeTruthy();
   expect(booking.getByText('Tue 6 Jan, 10:00 AM IST')).toBeTruthy();
   expect(
@@ -213,7 +214,7 @@ it.each([
     await screen.findByRole('region', { name: "This link doesn't work" }),
   );
   expect(
-    broken.getByText('To change or cancel a booking, contact the business.'),
+    broken.getByText('To change or cancel a booking, contact the clinic.'),
   ).toBeTruthy();
   if (path === '/manage') expect(api.calls).toHaveLength(0);
 });
@@ -243,7 +244,7 @@ it('says so when the business has no phone', async () => {
 
   const booking = await card();
   expect(
-    booking.getByText("This business hasn't added a phone number yet."),
+    booking.getByText("This clinic hasn't added a phone number yet."),
   ).toBeTruthy();
   expect(
     booking

@@ -48,7 +48,7 @@ export async function createSampleData(
     const resource = await client.query<Resource>(
       `INSERT INTO resources (org_id, name, time_zone) VALUES ($1, $2, $3)
        RETURNING id, name, time_zone AS "timeZone"`,
-      [orgId, 'Consultation room', timeZone],
+      [orgId, 'Dr. Meera Iyer', timeZone],
     );
     const resourceId = resource.rows[0]!.id;
     const service = await client.query<Service>(
