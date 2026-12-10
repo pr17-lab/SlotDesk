@@ -24,6 +24,8 @@ export type Booking = {
   startsAt: string;
   endsAt: string;
   status: 'confirmed' | 'cancelled';
+  // Left out means 'expected', like a booking made before visits existed.
+  visit?: 'expected' | 'arrived' | 'done' | 'no_show';
   customerName: string;
   // Null on a booking made before phones were asked for.
   customerPhone: string | null;
@@ -370,7 +372,9 @@ export function fakeApi(given: Partial<Data> = {}) {
         const roomId = new URL(path, 'http://x').searchParams.get('resourceId');
         return reply(
           200,
-          data.bookings.filter((b) => !roomId || b.resourceId === roomId),
+          data.bookings
+            .filter((b) => !roomId || b.resourceId === roomId)
+            .map((b) => ({ ...b, visit: b.visit ?? 'expected' })),
         );
       }
       const service = data.services.find((s) => s.id === body.serviceId);
@@ -387,6 +391,7 @@ export function fakeApi(given: Partial<Data> = {}) {
         startsAt: body.startsAt,
         endsAt,
         status: 'confirmed',
+        visit: 'expected',
         customerName: body.customerName,
         customerPhone: body.customerPhone,
         customerEmail: body.customerEmail ?? null,
@@ -402,6 +407,15 @@ export function fakeApi(given: Partial<Data> = {}) {
       const booking = data.bookings.find((b) => b.id === cancelMatch[1]);
       if (!booking) return reply(404, { error: 'Not found' });
       booking.status = 'cancelled';
+      return reply(200, booking);
+    }
+
+    // The fake does not enforce the allowed moves; the server's tests do.
+    const visitMatch = /^\/bookings\/([^/]+)\/visit$/.exec(rest);
+    if (visitMatch && method === 'PUT') {
+      const booking = data.bookings.find((b) => b.id === visitMatch[1]);
+      if (!booking) return reply(404, { error: 'Not found' });
+      booking.visit = body.visit;
       return reply(200, booking);
     }
 

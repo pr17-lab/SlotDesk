@@ -4,6 +4,7 @@ import type { Booking, Service } from '../api';
 import { localDate } from '../time';
 import { Badge, FormMessage, Section, SecondaryButton } from '../ui';
 import { BookingDialog, CustomerContact, when } from './BookingDialogs';
+import { VisitBadge } from './VisitControls';
 import type { resourceAction } from './Resource';
 
 export function Bookings({
@@ -67,7 +68,9 @@ export function Bookings({
                   <Badge tone={confirmed ? 'accent' : 'neutral'}>
                     {confirmed ? 'Confirmed' : 'Cancelled'}
                   </Badge>
-                  {confirmed && (
+                  {/* The buttons live on Today, to keep this list short. */}
+                  <VisitBadge visit={booking.visit} />
+                  {confirmed && booking.visit === 'expected' && (
                     <SecondaryButton
                       small
                       type="button"

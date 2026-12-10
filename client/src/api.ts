@@ -103,6 +103,8 @@ export type Invitation = {
 export type Service = { id: string; name: string; durationMinutes: number };
 export type Slot = { startsAt: string; endsAt: string };
 
+export type Visit = 'expected' | 'arrived' | 'done' | 'no_show';
+
 export type Booking = {
   id: string;
   resourceId: string;
@@ -110,6 +112,8 @@ export type Booking = {
   startsAt: string;
   endsAt: string;
   status: 'confirmed' | 'cancelled';
+  // What happened at the visit; only staff ever see it.
+  visit: Visit;
   customerName: string;
   // Null on a booking made before phones were asked for.
   customerPhone: string | null;
