@@ -85,6 +85,8 @@ type Data = {
   slots: Slot[];
   // The weekdays availability says are open: 1 is Monday.
   openWeekdays: number[];
+  // The start a walk-in gets; left out, the fake has no free time for one.
+  walkInStart?: string;
   // Closed dates ("2099-01-05"), shared by every room in the fake.
   closedDays: string[];
   members: Member[];
@@ -110,6 +112,7 @@ export function fakeApi(given: Partial<Data> = {}) {
     bookings: given.bookings ?? [],
     slots: given.slots ?? [],
     openWeekdays: given.openWeekdays ?? [1, 2, 3, 4, 5],
+    walkInStart: given.walkInStart,
     closedDays: given.closedDays ?? [],
     members: given.members ?? [],
     invitations: given.invitations ?? [],
@@ -399,6 +402,33 @@ export function fakeApi(given: Partial<Data> = {}) {
           customerName: b.customerName,
         })),
       });
+    }
+
+    // The server picks the start, so the fake gets it from the test.
+    if (rest === '/bookings/walk-in' && method === 'POST') {
+      if (!data.walkInStart) {
+        return reply(409, { error: 'No free time in the next 2 hours' });
+      }
+      const service = data.services.find((s) => s.id === body.serviceId);
+      const booking: Booking = {
+        id: `b${data.bookings.length + 1}`,
+        resourceId: body.resourceId,
+        serviceId: body.serviceId,
+        startsAt: data.walkInStart,
+        endsAt: new Date(
+          Date.parse(data.walkInStart) +
+            (service?.durationMinutes ?? 30) * 60000,
+        ).toISOString(),
+        status: 'confirmed',
+        visit: 'arrived',
+        customerName: body.customerName,
+        customerPhone: body.customerPhone,
+        customerEmail: null,
+        source: 'staff',
+        createdAt: '2099-01-01T00:00:00.000Z',
+      };
+      data.bookings.push(booking);
+      return reply(201, booking);
     }
 
     if (rest === '/bookings') {

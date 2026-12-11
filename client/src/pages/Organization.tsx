@@ -16,7 +16,7 @@ import {
 } from '../api';
 import { Page } from '../Page';
 import { requireUser } from '../session';
-import { localDate, zoneName } from '../time';
+import { localDate, localTime, zoneName } from '../time';
 import { Breadcrumb, SecondaryLink, Section } from '../ui';
 import { BookingPage } from './OrganizationBookingPage';
 import { Checklist } from './OrganizationChecklist';
@@ -130,6 +130,40 @@ const contactFrom = (form: FormData) => ({
 const TOO_MANY_INVITES =
   'You have 20 invites waiting. Cancel one to make another.';
 
+// What the server says when a walk-in finds no start within 2 hours.
+const NO_FREE_TIME = 'No free time in the next 2 hours';
+
+// The server picks the time; the notice reads it back.
+async function bookWalkIn(orgId: string, form: FormData) {
+  const doctor = String(form.get('doctorName'));
+  try {
+    const created = await api<Booking>(`/orgs/${orgId}/bookings/walk-in`, {
+      method: 'POST',
+      body: {
+        resourceId: String(form.get('resourceId')),
+        serviceId: String(form.get('serviceId')),
+        customerName: String(form.get('customerName')),
+        customerPhone: String(form.get('customerPhone')),
+      },
+    });
+    const time = localTime(created.startsAt, String(form.get('timeZone')));
+    return { notice: `Walk-in booked: ${created.customerName}, ${time}` };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      return {
+        error:
+          error.serverError === NO_FREE_TIME
+            ? `${doctor} has no free time in the next 2 hours`
+            : 'That time was just taken. Try again.',
+      };
+    }
+    if (error instanceof ApiError && error.status === 404) {
+      return { error: 'That doctor or service is no longer there' };
+    }
+    return errorToData(error);
+  }
+}
+
 // One action for the page's forms; each says which with `intent`.
 export async function organizationAction({
   request,
@@ -139,6 +173,8 @@ export async function organizationAction({
   const form = await request.formData();
   const intent = form.get('intent');
   const name = String(form.get('name')).trim();
+
+  if (intent === 'walk-in') return bookWalkIn(orgId, form);
 
   try {
     if (intent === 'add-resource') {
