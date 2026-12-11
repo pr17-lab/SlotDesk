@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useFetcher } from 'react-router';
 import { buttonVariants } from '@/components/ui/button';
 import type { Service } from '../api';
@@ -8,6 +8,7 @@ import {
   AddButton,
   FormMessage,
   InlineFormButtons,
+  SecondaryButton,
   Section,
   TextField,
   focusStyle,
@@ -17,6 +18,7 @@ import {
 } from '../ui';
 import type { organizationAction, Room } from './Organization';
 import { VisitControls } from './VisitControls';
+import { WalkInDialog } from './WalkInDialog';
 
 // The form that adds a room or staff member. It stays open after a save, so
 // several can be added in a row.
@@ -76,6 +78,21 @@ function TodayRow({
 }) {
   const weekday = weekdayOf(localDate(new Date(now), room.timeZone));
   const open = openMinutes(room, weekday);
+  // A new key for every opened dialog, so it never starts with the last
+  // result. The dialog is hidden while a notice shows; the next one to open
+  // replaces the notice.
+  const [walkIn, setWalkIn] = useState({ attempt: 0, open: false });
+  const fetcher = useFetcher<typeof organizationAction>({
+    key: `walk-in-${room.id}-${walkIn.attempt}`,
+  });
+  // Shown once the list has been read again, so the new booking is on screen
+  // beside it.
+  const notice =
+    fetcher.state === 'idle' && fetcher.data && 'notice' in fetcher.data
+      ? fetcher.data.notice
+      : undefined;
+  // Nothing to offer on a day off or a day with no hours, or with no service.
+  const canWalkIn = services.length > 0 && !room.closedToday && open > 0;
   const confirmed = room.bookings.filter(
     (booking) => booking.status === 'confirmed',
   );
@@ -175,6 +192,31 @@ function TodayRow({
           <p className="text-muted-foreground text-sm">
             {`${durationLabel(booked)} booked of ${durationLabel(open)}`}
           </p>
+        )}
+        {/* `relative` lifts these above the doctor link that covers the row. */}
+        {canWalkIn && (
+          <div className="relative mt-2">
+            <SecondaryButton
+              small
+              type="button"
+              aria-label={`Walk-in: ${room.name}`}
+              onClick={() =>
+                setWalkIn((last) => ({ attempt: last.attempt + 1, open: true }))
+              }
+            >
+              Walk-in
+            </SecondaryButton>
+            <FormMessage result={{ notice }} focus={Boolean(notice)} />
+          </div>
+        )}
+        {walkIn.open && !notice && (
+          <WalkInDialog
+            orgId={orgId}
+            room={room}
+            services={services}
+            fetcher={fetcher}
+            onClose={() => setWalkIn((last) => ({ ...last, open: false }))}
+          />
         )}
       </div>
       <span aria-hidden="true" className="text-muted-foreground">
