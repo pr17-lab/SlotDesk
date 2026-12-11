@@ -5,6 +5,7 @@ import { localDaysToUtcRange } from '../availability.js';
 import {
   cancelBooking,
   createBooking,
+  createWalkIn,
   getBooking,
   listBookings,
   setVisit,
@@ -13,7 +14,7 @@ import { getResource } from '../data/resources.js';
 import { isValidId } from '../ids.js';
 import { notFoundHandler, sendValidationError } from '../middleware/errors.js';
 import { phoneSchema } from '../phone.js';
-import { VISITS, type Visit } from '../visit.js';
+import { ARRIVED_EARLY_MINUTES, VISITS, type Visit } from '../visit.js';
 import { localDate, withDateRangeRules } from './date-range.js';
 
 // Body IDs get the same check as URL IDs, but a bad one is a 400 here
@@ -65,6 +66,14 @@ export const createBookingSchema = z.strictObject({
   // Left out or null means the customer gave no email.
   customerEmail: customerEmailSchema.nullable().optional(),
 });
+
+// A walk-in names no start (the server picks it) and takes no email.
+const walkInSchema = createBookingSchema.omit({
+  startsAt: true,
+  customerEmail: true,
+});
+
+const NO_FREE_TIME = `No free time in the next ${ARRIVED_EARLY_MINUTES / 60} hours`;
 
 // resourceId is required because from and to are local dates in that
 // resource's time zone. The date rules are shared with availability.
@@ -149,6 +158,31 @@ bookingsRouter.post('/', async (req: Request, res: Response): Promise<void> => {
   }
   res.status(201).json(result.booking);
 });
+
+// A patient at the desk with no appointment: books the doctor's earliest free
+// start from now and marks the visit arrived, all in one transaction. Owner
+// and staff both. The route is declared before the /:bookingId ones, though
+// none of those match a path with a different shape.
+bookingsRouter.post(
+  '/walk-in',
+  async (req: Request, res: Response): Promise<void> => {
+    const parsed = walkInSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    const result = await createWalkIn(res.locals.membership.orgId, parsed.data);
+    if (result.status === 'notFound') {
+      notFoundHandler(req, res);
+      return;
+    }
+    if (result.status === 'noFreeTime') {
+      res.status(409).json({ error: NO_FREE_TIME });
+      return;
+    }
+    res.status(201).json(result.booking);
+  },
+);
 
 // A resource's bookings that start on the local dates `from` to `to`,
 // confirmed and cancelled, oldest first.

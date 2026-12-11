@@ -1,4 +1,10 @@
-import { bookableSlot } from '../availability.js';
+import type pg from 'pg';
+import {
+  bookableSlot,
+  bookingSearchRange,
+  localToday,
+  walkInSlot,
+} from '../availability.js';
 import { pool, withTransaction } from '../db.js';
 import { hashToken } from '../tokens.js';
 import { changeVisit, type Visit, type VisitChange } from '../visit.js';
@@ -103,12 +109,8 @@ export async function createBooking(
   online?: OnlineRules,
 ): Promise<CreateBookingResult> {
   return withTransaction(async (client) => {
-    const resource = await client.query<{ name: string; timeZone: string }>(
-      `SELECT name, time_zone AS "timeZone" FROM resources
-       WHERE org_id = $1 AND id = $2 FOR UPDATE`,
-      [orgId, request.resourceId],
-    );
-    if (resource.rowCount === 0) {
+    const resource = await lockResource(client, orgId, request.resourceId);
+    if (resource === null) {
       // Nothing was written, so committing here is harmless.
       return { status: 'notFound' };
     }
@@ -134,41 +136,28 @@ export async function createBooking(
         return {
           status: 'created',
           booking,
-          resourceName: resource.rows[0].name,
+          resourceName: resource.name,
           serviceName,
-          timeZone: resource.rows[0].timeZone,
+          timeZone: resource.timeZone,
         };
       }
     }
-    const service = await client.query<{
-      name: string;
-      durationMinutes: number;
-    }>(
-      `SELECT name, duration_minutes AS "durationMinutes" FROM services
-       WHERE org_id = $1 AND id = $2`,
-      [orgId, request.serviceId],
-    );
-    if (service.rowCount === 0) {
-      return { status: 'notFound' };
-    }
-    const windows = await client.query<WorkingWindow>(SELECT_WORKING_HOURS, [
-      orgId,
-      request.resourceId,
-    ]);
-    // After the lock, on this client: a close that committed first is seen
-    // here, and one that is waiting for the lock runs after our commit.
-    const closedDays = await readClosedDaysForBooking(
+    const rules = await readBookingRules(
       client,
       orgId,
       request.resourceId,
+      request.serviceId,
       now,
     );
+    if (rules === null) {
+      return { status: 'notFound' };
+    }
 
     const slot = bookableSlot({
-      timeZone: resource.rows[0].timeZone,
-      windows: windows.rows,
-      durationMinutes: service.rows[0].durationMinutes,
-      closedDays,
+      timeZone: resource.timeZone,
+      windows: rules.windows,
+      durationMinutes: rules.durationMinutes,
+      closedDays: rules.closedDays,
       startsAt: request.startsAt,
       now,
     });
@@ -197,35 +186,227 @@ export async function createBooking(
 
     // Store the slot's times, not the request's: the end is always the
     // start plus the service's duration.
-    const inserted = await client.query<Booking>(
-      `INSERT INTO bookings
-         (org_id, resource_id, service_id, starts_at, ends_at, customer_name, customer_phone, customer_email, source, idempotency_key, manage_token_hash)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       RETURNING ${BOOKING_COLUMNS}`,
-      [
-        orgId,
-        request.resourceId,
-        request.serviceId,
-        slot.startsAt,
-        slot.endsAt,
-        request.customerName,
-        request.customerPhone,
-        request.customerEmail ?? null,
-        online === undefined ? 'staff' : 'public',
-        request.idempotencyKey ?? null,
+    const booking = await insertBooking(client, {
+      orgId,
+      resourceId: request.resourceId,
+      serviceId: request.serviceId,
+      startsAt: slot.startsAt,
+      endsAt: slot.endsAt,
+      customerName: request.customerName,
+      customerPhone: request.customerPhone,
+      customerEmail: request.customerEmail ?? null,
+      source: online === undefined ? 'staff' : 'public',
+      visit: 'expected',
+      idempotencyKey: request.idempotencyKey ?? null,
+      manageTokenHash:
         request.manageToken === undefined
           ? null
           : hashToken(request.manageToken),
-      ],
-    );
+    });
     return {
       status: 'created',
-      booking: inserted.rows[0],
-      resourceName: resource.rows[0].name,
-      serviceName: service.rows[0].name,
-      timeZone: resource.rows[0].timeZone,
+      booking,
+      resourceName: resource.name,
+      serviceName: rules.serviceName,
+      timeZone: resource.timeZone,
     };
   });
+}
+
+export type CreateWalkInResult =
+  | { status: 'created'; booking: Booking }
+  | { status: 'notFound' }
+  | { status: 'noFreeTime' };
+
+// Books a patient who is standing at the desk into the doctor's earliest free
+// start from now, already marked arrived, in one transaction: lock the doctor,
+// read the rules and today's bookings, pick the start, insert. Nothing is
+// saved unless all of it happens, so a half-finished walk-in can't exist.
+//
+// The bookings are read after the lock. Every way of adding a booking takes
+// the same lock first, so none can commit between our read and our insert,
+// and the walk-in picks a start that is really free. The bookings_no_overlap
+// constraint is still the final guard: if it ever fired, the error handler
+// answers 409.
+//
+// The time is the database's now(), the start of this transaction (see
+// lockResource).
+export async function createWalkIn(
+  orgId: string,
+  request: {
+    resourceId: string;
+    serviceId: string;
+    customerName: string;
+    customerPhone: string;
+  },
+): Promise<CreateWalkInResult> {
+  return withTransaction(async (client) => {
+    const resource = await lockResource(client, orgId, request.resourceId);
+    if (resource === null) {
+      return { status: 'notFound' };
+    }
+    const now = resource.dbNow;
+    const rules = await readBookingRules(
+      client,
+      orgId,
+      request.resourceId,
+      request.serviceId,
+      now,
+    );
+    if (rules === null) {
+      return { status: 'notFound' };
+    }
+    // The wide range, not just today's hours: a booking that started before
+    // midnight can still run into an early slot.
+    const today = localToday(resource.timeZone, now);
+    const range = bookingSearchRange(today, today);
+    const bookings = await listConfirmedBookings(
+      orgId,
+      request.resourceId,
+      range.start,
+      range.end,
+      client,
+    );
+    const slot = walkInSlot({
+      timeZone: resource.timeZone,
+      windows: rules.windows,
+      durationMinutes: rules.durationMinutes,
+      bookings,
+      closedDays: rules.closedDays,
+      now,
+    });
+    if (slot === null) {
+      return { status: 'noFreeTime' };
+    }
+    const booking = await insertBooking(client, {
+      orgId,
+      resourceId: request.resourceId,
+      serviceId: request.serviceId,
+      startsAt: slot.startsAt,
+      endsAt: slot.endsAt,
+      customerName: request.customerName,
+      customerPhone: request.customerPhone,
+      customerEmail: null,
+      source: 'staff',
+      visit: 'arrived',
+      idempotencyKey: null,
+      manageTokenHash: null,
+    });
+    return { status: 'created', booking };
+  });
+}
+
+// The three steps booking and walk-in share, so neither has its own copy.
+
+// Locks the resource row and returns its name and time zone, or null if it
+// isn't in this organization. Every write that adds a booking for a resource
+// takes this lock first, so they queue up one after another.
+//
+// dbNow is the database's now(), which is when this transaction started. A
+// request that waited for the lock gets a slightly earlier time than the real
+// one. Only createWalkIn uses it; createBooking keeps the `now` it is given.
+async function lockResource(
+  client: pg.PoolClient,
+  orgId: string,
+  resourceId: string,
+): Promise<{ name: string; timeZone: string; dbNow: Date } | null> {
+  const result = await client.query<{
+    name: string;
+    timeZone: string;
+    dbNow: Date;
+  }>(
+    `SELECT name, time_zone AS "timeZone", now() AS "dbNow" FROM resources
+     WHERE org_id = $1 AND id = $2 FOR UPDATE`,
+    [orgId, resourceId],
+  );
+  return result.rows[0] ?? null;
+}
+
+// What a start is checked against: the service, the resource's working hours
+// and its closed days. Null if the service isn't in this organization. Call it
+// after lockResource, on the same client, so a save of hours or closed days
+// that committed first is seen and one that is waiting runs after us.
+async function readBookingRules(
+  client: pg.PoolClient,
+  orgId: string,
+  resourceId: string,
+  serviceId: string,
+  now: Date,
+): Promise<{
+  serviceName: string;
+  durationMinutes: number;
+  windows: WorkingWindow[];
+  closedDays: string[];
+} | null> {
+  const service = await client.query<{
+    name: string;
+    durationMinutes: number;
+  }>(
+    `SELECT name, duration_minutes AS "durationMinutes" FROM services
+     WHERE org_id = $1 AND id = $2`,
+    [orgId, serviceId],
+  );
+  if (service.rowCount === 0) {
+    return null;
+  }
+  const windows = await client.query<WorkingWindow>(SELECT_WORKING_HOURS, [
+    orgId,
+    resourceId,
+  ]);
+  const closedDays = await readClosedDaysForBooking(
+    client,
+    orgId,
+    resourceId,
+    now,
+  );
+  return {
+    serviceName: service.rows[0].name,
+    durationMinutes: service.rows[0].durationMinutes,
+    windows: windows.rows,
+    closedDays,
+  };
+}
+
+// Stores one booking. The caller has already checked the slot, so `endsAt`
+// is the start plus the service's duration.
+async function insertBooking(
+  client: pg.PoolClient,
+  booking: {
+    orgId: string;
+    resourceId: string;
+    serviceId: string;
+    startsAt: string;
+    endsAt: string;
+    customerName: string;
+    customerPhone: string;
+    customerEmail: string | null;
+    source: 'staff' | 'public';
+    visit: Visit;
+    idempotencyKey: string | null;
+    manageTokenHash: Buffer | null;
+  },
+): Promise<Booking> {
+  const inserted = await client.query<Booking>(
+    `INSERT INTO bookings
+       (org_id, resource_id, service_id, starts_at, ends_at, customer_name, customer_phone, customer_email, source, visit, idempotency_key, manage_token_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     RETURNING ${BOOKING_COLUMNS}`,
+    [
+      booking.orgId,
+      booking.resourceId,
+      booking.serviceId,
+      booking.startsAt,
+      booking.endsAt,
+      booking.customerName,
+      booking.customerPhone,
+      booking.customerEmail,
+      booking.source,
+      booking.visit,
+      booking.idempotencyKey,
+      booking.manageTokenHash,
+    ],
+  );
+  return inserted.rows[0];
 }
 
 // True if a repeat asks for exactly the booking that was made with its key.
@@ -265,13 +446,17 @@ function sameSecret(stored: Buffer | null, token: string | undefined) {
 
 // The confirmed bookings that overlap [start, end), for the availability
 // route. Cancelled bookings don't block a slot, same as in the constraint.
+//
+// A walk-in passes its own client, so the read runs inside its transaction,
+// after the lock.
 export async function listConfirmedBookings(
   orgId: string,
   resourceId: string,
   start: string,
   end: string,
+  db: Pick<pg.Pool, 'query'> = pool,
 ): Promise<BookedRange[]> {
-  const result = await pool.query<BookedRange>(
+  const result = await db.query<BookedRange>(
     `SELECT starts_at AS "startsAt", ends_at AS "endsAt"
      FROM bookings
      WHERE org_id = $1 AND resource_id = $2 AND status = 'confirmed'

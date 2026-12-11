@@ -12,6 +12,7 @@ import {
   localDaysToUtcRange,
   localToday,
   normalizeTimeZone,
+  walkInSlot,
 } from '../src/availability.js';
 
 describe('normalizeTimeZone: accepted names', () => {
@@ -708,5 +709,87 @@ describe('localToday, addDays, datesInRange', () => {
       '2026-03-02',
     ]);
     expect(datesInRange('2026-11-23', '2026-11-23')).toEqual(['2026-11-23']);
+  });
+});
+
+describe('walkInSlot: India, Monday 2026-11-23, open 09:00 to 17:00', () => {
+  // 11:07 India is 05:37Z. Slots are every 15 minutes from 09:00.
+  const MONDAY_AND_TUESDAY = [
+    { weekday: 1, startMinute: 540, endMinute: 1020 },
+    { weekday: 2, startMinute: 540, endMinute: 1020 },
+  ];
+  const pick = (
+    now: string,
+    extra: { bookings?: Booking[]; closedDays?: string[] } = {},
+  ) =>
+    walkInSlot({
+      timeZone: INDIA,
+      windows: MONDAY_AND_TUESDAY,
+      durationMinutes: 30,
+      bookings: extra.bookings ?? [],
+      closedDays: extra.closedDays ?? [],
+      now: new Date(now),
+    })?.startsAt ?? null;
+  const booked = (startsAt: string, endsAt: string): Booking => ({
+    startsAt: new Date(startsAt),
+    endsAt: new Date(endsAt),
+  });
+
+  it('picks the next start on the grid, never one in the past', () => {
+    expect(pick('2026-11-23T05:37:00Z')).toBe('2026-11-23T05:45:00Z');
+  });
+
+  it('takes a start exactly at now', () => {
+    expect(pick('2026-11-23T05:45:00Z')).toBe('2026-11-23T05:45:00Z');
+  });
+
+  it('skips a booked start and takes the next free one', () => {
+    const result = pick('2026-11-23T05:37:00Z', {
+      bookings: [booked('2026-11-23T05:45:00Z', '2026-11-23T06:15:00Z')],
+    });
+    expect(result).toBe('2026-11-23T06:15:00Z');
+  });
+
+  it('sees a booking that started before the window and runs into it', () => {
+    // 08:30 to 09:30 India: the 09:00 and 09:15 starts are taken.
+    const result = pick('2026-11-23T03:20:00Z', {
+      bookings: [booked('2026-11-23T03:00:00Z', '2026-11-23T04:00:00Z')],
+    });
+    expect(result).toBe('2026-11-23T04:00:00Z');
+  });
+
+  it('offers a start exactly 2 hours away but not one later', () => {
+    // Now is 11:15 India. Bookings fill 11:15 to 13:15.
+    const now = '2026-11-23T05:45:00Z';
+    const fill = booked('2026-11-23T05:45:00Z', '2026-11-23T07:45:00Z');
+    expect(pick(now, { bookings: [fill] })).toBe('2026-11-23T07:45:00Z');
+    const more = booked('2026-11-23T07:45:00Z', '2026-11-23T08:15:00Z');
+    expect(pick(now, { bookings: [fill, more] })).toBeNull();
+  });
+
+  it('is null on a closed day', () => {
+    expect(
+      pick('2026-11-23T05:37:00Z', { closedDays: ['2026-11-23'] }),
+    ).toBeNull();
+  });
+
+  it('is null after closing time, even though tomorrow is open', () => {
+    // 16:50 India: the last start was 16:30.
+    expect(pick('2026-11-23T11:20:00Z')).toBeNull();
+  });
+
+  it('is null before opening when opening is more than 2 hours away', () => {
+    // 06:00 India: 09:00 is 3 hours off.
+    expect(pick('2026-11-23T00:30:00Z')).toBeNull();
+  });
+
+  it('takes the first start of the day when opening is exactly 2 hours away', () => {
+    // 07:00 India.
+    expect(pick('2026-11-23T01:30:00Z')).toBe('2026-11-23T03:30:00Z');
+  });
+
+  it('is null on a day with no hours', () => {
+    // Wednesday has no window.
+    expect(pick('2026-11-25T05:37:00Z')).toBeNull();
   });
 });
