@@ -177,7 +177,11 @@ export function Team({
 
       <div className="mt-3">
         {inviteForm.isOpen ? (
-          <invite.Form method="post" ref={form} className={inlineFormStyle}>
+          <invite.Form
+            method="post"
+            ref={form}
+            className={`${inlineFormStyle} max-w-2xl`}
+          >
             <input type="hidden" name="intent" value="invite" />
             <TextField
               label="Who is it for?"

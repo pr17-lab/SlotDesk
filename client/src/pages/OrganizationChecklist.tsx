@@ -181,7 +181,7 @@ export function Checklist({
             )
           )}
           {bookingForm.isOpen && (
-            <div className={inlineFormStyle}>
+            <div className={`${inlineFormStyle} max-w-2xl`}>
               <BookingAddressForm
                 fetcher={booking}
                 org={org}

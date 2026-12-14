@@ -29,7 +29,11 @@ export function AddRoomForm({ onClose }: { onClose: () => void }) {
   const saved = Boolean(fetcher.data && 'notice' in fetcher.data);
 
   return (
-    <fetcher.Form method="post" ref={form} className={inlineFormStyle}>
+    <fetcher.Form
+      method="post"
+      ref={form}
+      className={`${inlineFormStyle} max-w-2xl`}
+    >
       <input type="hidden" name="intent" value="add-resource" />
       <TextField
         label="Doctor's name"
