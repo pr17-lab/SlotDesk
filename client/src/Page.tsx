@@ -19,7 +19,10 @@ export function Page({
   // SlotDesk, which would send a customer to the staff sign-in.
   brand?: string;
 }) {
-  const width = wide ? 'max-w-4xl' : 'max-w-2xl';
+  const width = wide ? 'max-w-6xl' : 'max-w-2xl';
+  // Staff pages keep one header width so the logo and Sign out stay put as
+  // staff move between pages. A business's own page matches its content.
+  const headerWidth = brand ? width : 'max-w-6xl';
   // Undefined when the root loader failed, null when signed out.
   const session = useRouteLoaderData<Session>('root');
   // 'submitting' is left out: buttons already say "Saving…".
@@ -45,8 +48,9 @@ export function Page({
         </div>
       )}
       <header className="border-border bg-card border-b">
-        {/* As wide as the widest page, so it doesn't jump between pages. */}
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div
+          className={`mx-auto flex ${headerWidth} items-center justify-between gap-4 px-4 py-3 sm:px-6`}
+        >
           {brand ? (
             <span className="font-heading min-w-0 text-lg font-semibold break-words">
               {brand}

@@ -81,7 +81,7 @@ export function ServiceForm({
       ref={form}
       // Reset puts the fields back, so the chip goes back too.
       onReset={() => setLength(first)}
-      className={inlineFormStyle}
+      className={`${inlineFormStyle} max-w-2xl`}
     >
       <input
         type="hidden"

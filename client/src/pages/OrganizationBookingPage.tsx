@@ -129,28 +129,31 @@ function EditAddress({
     );
   }
   return (
-    <div className={`${inlineFormStyle} w-full`}>
-      <BookingAddressForm
-        fetcher={fetcher}
-        org={org}
-        intent="booking-address"
-        defaultAddress={slug}
-        submitLabel="Save address"
-        hint="3 to 40 letters, digits or hyphens. Changing it breaks links you have shared."
-        onClose={edit.close}
-        onSubmit={(event) => {
-          // Trimmed and lowercased, the way the server saves it.
-          const typed = String(
-            new FormData(event.currentTarget).get('bookingSlug'),
-          )
-            .trim()
-            .toLowerCase();
-          if (typed === slug) return;
-          // Stops React Router from sending the form.
-          event.preventDefault();
-          onChange(typed);
-        }}
-      />
+    // w-full keeps the form on its own line; the card inside is capped.
+    <div className="w-full">
+      <div className={`${inlineFormStyle} max-w-2xl`}>
+        <BookingAddressForm
+          fetcher={fetcher}
+          org={org}
+          intent="booking-address"
+          defaultAddress={slug}
+          submitLabel="Save address"
+          hint="3 to 40 letters, digits or hyphens. Changing it breaks links you have shared."
+          onClose={edit.close}
+          onSubmit={(event) => {
+            // Trimmed and lowercased, the way the server saves it.
+            const typed = String(
+              new FormData(event.currentTarget).get('bookingSlug'),
+            )
+              .trim()
+              .toLowerCase();
+            if (typed === slug) return;
+            // Stops React Router from sending the form.
+            event.preventDefault();
+            onChange(typed);
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -231,7 +234,7 @@ function ContactDetails({
   const edit = useInlineForm();
   if (edit.isOpen) {
     return (
-      <div className={inlineFormStyle}>
+      <div className={`${inlineFormStyle} max-w-2xl`}>
         <fetcher.Form method="post" className="space-y-4">
           <input type="hidden" name="intent" value="contact-details" />
           <ContactFields org={org} />
