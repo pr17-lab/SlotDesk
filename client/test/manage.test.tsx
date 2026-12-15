@@ -17,7 +17,6 @@ const tuesday: Managed = {
   resourceName: 'Dr Mehta',
   startsAt: '2099-01-06T04:30:00.000Z',
   endsAt: '2099-01-06T05:00:00.000Z',
-  timeZone: 'Asia/Kolkata',
   status: 'confirmed',
   cancelBefore: '2099-01-05T04:30:00.000Z',
   contactPhone: '+91 98765 43210',

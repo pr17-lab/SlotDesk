@@ -24,8 +24,6 @@ import {
   localDate,
   localMinutes,
   localTime,
-  zoneAbbreviation,
-  zoneName,
 } from '../time';
 import { loadTurnstile } from '../turnstile';
 import {
@@ -44,7 +42,7 @@ import { CANCEL_NOTICE_HOURS, cancelLink, newSecret } from '../cancel-link';
 // The customer's booking page: no account and no session. The business comes
 // from the link the owner chose.
 
-type Resource = { id: string; name: string; timeZone: string };
+type Resource = { id: string; name: string };
 
 type PublicPage = {
   name: string;
@@ -63,7 +61,6 @@ type Booked = {
   endsAt: string;
   serviceName: string;
   resourceName: string;
-  timeZone: string;
   contactPhone: string | null;
   contactEmail: string | null;
 };
@@ -130,7 +127,7 @@ export async function publicBookingLoader({
     };
   }
 
-  const today = localDate(new Date(), resource.timeZone);
+  const today = localDate(new Date());
   const lastDay = addDays(today, HORIZON_DAYS);
   const from = firstDay(search.get('from'), today, lastDay);
   const to = addDays(from, 6) < lastDay ? addDays(from, 6) : lastDay;
@@ -290,7 +287,6 @@ function BookDialog({
   // A new React key draws a new widget.
   const [check, setCheck] = useState(0);
   const booking = fetcher.state !== 'idle';
-  const { timeZone } = resource;
 
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -307,7 +303,7 @@ function BookDialog({
 
   return (
     <Modal
-      title={`Book ${localTime(slot.startsAt, timeZone)}, ${dayLabel(localDate(slot.startsAt, timeZone), true)}`}
+      title={`Book ${localTime(slot.startsAt)}, ${dayLabel(localDate(slot.startsAt), true)}`}
       onClose={onClose}
     >
       <p className="text-muted-foreground mt-1 text-sm">
@@ -372,9 +368,9 @@ function YouAreBooked({
   const box = useRef<HTMLDivElement>(null);
   // The dialog has just gone, so the focus moves to what it did.
   useEffect(() => box.current?.focus(), []);
-  const { startsAt, timeZone } = booked;
+  const { startsAt } = booked;
   const when = (instant: string) =>
-    `${dayLabel(localDate(instant, timeZone))}, ${localTime(instant, timeZone)} ${zoneAbbreviation(instant, timeZone)}`;
+    `${dayLabel(localDate(instant))}, ${localTime(instant)} IST`;
   // The server decides; this only chooses what to show.
   const [bookedAt] = useState(Date.now);
   const cancelBefore = new Date(
@@ -496,7 +492,6 @@ function BookingPage({
   const booked =
     fetcher.data && 'booked' in fetcher.data ? fetcher.data.booked : undefined;
   const showWith = page.resources.length > 1;
-  const { timeZone } = resource;
 
   function weekLink(start: string) {
     return `?${new URLSearchParams({ from: start, service: service.id, with: resource.id })}`;
@@ -509,10 +504,8 @@ function BookingPage({
     addDays(from, index),
   ).filter((day) => day <= lastDay);
   const daySlots = (day: string) =>
-    slots.filter((slot) => localDate(slot.startsAt, timeZone) === day);
-  const freeDays = new Set(
-    slots.map((slot) => localDate(slot.startsAt, timeZone)),
-  );
+    slots.filter((slot) => localDate(slot.startsAt) === day);
+  const freeDays = new Set(slots.map((slot) => localDate(slot.startsAt)));
   // One day at a time. Until one is picked, it is the first with a free time.
   const [picked, setPicked] = useState<string | null>(null);
   const shownDay =
@@ -521,7 +514,7 @@ function BookingPage({
       : (days.find((day) => freeDays.has(day)) ?? days[0]);
   const free = daySlots(shownDay).map((slot) => ({
     slot,
-    minutes: localMinutes(slot.startsAt, timeZone),
+    minutes: localMinutes(slot.startsAt),
   }));
   // The page can't see bookings, so it never says a day is fully booked.
   const closed = closedDays.includes(shownDay);
@@ -603,7 +596,7 @@ function BookingPage({
               <div>
                 <p className="font-medium">{`${dayLabel(from)} to ${dayLabel(to)}`}</p>
                 <p className="text-muted-foreground text-sm">
-                  {`Times are in ${zoneName(timeZone)} (${zoneAbbreviation(new Date(), timeZone)}).`}
+                  Times are in India Standard Time (IST).
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -684,14 +677,14 @@ function BookingPage({
                         <li key={slot.startsAt}>
                           <button
                             type="button"
-                            aria-label={`Book ${localTime(slot.startsAt, timeZone)} on ${dayLabel(shownDay, true)}`}
+                            aria-label={`Book ${localTime(slot.startsAt)} on ${dayLabel(shownDay, true)}`}
                             onClick={() => {
                               setChosen(slot);
                               setAttempt(attempt + 1);
                             }}
                             className={`bg-accent text-primary hover:bg-primary hover:text-primary-foreground min-h-11 min-w-20 rounded-lg px-3 text-sm font-medium transition-colors ${focusStyle}`}
                           >
-                            {localTime(slot.startsAt, timeZone)}
+                            {localTime(slot.startsAt)}
                           </button>
                         </li>
                       ))}

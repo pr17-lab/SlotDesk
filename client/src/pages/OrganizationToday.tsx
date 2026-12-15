@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { Link, useFetcher } from 'react-router';
 import { buttonVariants } from '@/components/ui/button';
 import type { Service } from '../api';
-import { TimeZonePicker } from '../TimeZonePicker';
 import { durationLabel, localDate, localTime, weekdayOf } from '../time';
 import {
   AddButton,
@@ -42,7 +41,6 @@ export function AddRoomForm({ onClose }: { onClose: () => void }) {
         maxLength={100}
         hint="For example: Dr. Mehta"
       />
-      <TimeZonePicker hint="The time zone can't be changed later" />
       <InlineFormButtons
         submitLabel="Add doctor"
         saving={fetcher.state !== 'idle'}
@@ -80,7 +78,7 @@ function TodayRow({
   services: Service[];
   now: number;
 }) {
-  const weekday = weekdayOf(localDate(new Date(now), room.timeZone));
+  const weekday = weekdayOf(localDate(new Date(now)));
   const open = openMinutes(room, weekday);
   // A new key for every opened dialog, so it never starts with the last
   // result. The dialog is hidden while a notice shows; the next one to open
@@ -119,7 +117,7 @@ function TodayRow({
   // "1:00 PM · Asha Rao · Consultation"
   const describe = (booking: Room['bookings'][number]) =>
     [
-      localTime(booking.startsAt, room.timeZone),
+      localTime(booking.startsAt),
       booking.customerName,
       services.find((service) => service.id === booking.serviceId)?.name,
     ]

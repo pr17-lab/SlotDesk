@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { localDate } from '../src/time';
 
 export type Org = {
   id: string;
@@ -8,7 +9,7 @@ export type Org = {
   contactPhone?: string | null;
   contactEmail?: string | null;
 };
-export type Resource = { id: string; name: string; timeZone: string };
+export type Resource = { id: string; name: string };
 export type Service = { id: string; name: string; durationMinutes: number };
 export type Window = {
   weekday: number;
@@ -68,7 +69,6 @@ export type Managed = {
       resourceName: string;
       startsAt: string;
       endsAt: string;
-      timeZone: string;
       cancelBefore: string;
     }
   | { started: true }
@@ -183,7 +183,6 @@ export function fakeApi(given: Partial<Data> = {}) {
         if (!resource) return reply(404, { error: 'Not found' });
         const { slots, openWeekdays, closedDays } = data;
         return reply(200, {
-          timeZone: resource.timeZone,
           slots,
           openWeekdays,
           closedDays,
@@ -217,7 +216,6 @@ export function fakeApi(given: Partial<Data> = {}) {
         endsAt,
         serviceName: service.name,
         resourceName: resource.name,
-        timeZone: resource.timeZone,
         contactPhone: org.contactPhone ?? null,
         contactEmail: org.contactEmail ?? null,
       });
@@ -353,11 +351,7 @@ export function fakeApi(given: Partial<Data> = {}) {
       if (data.resources.length > 0 || data.services.length > 0) {
         return reply(409, { error: 'This organization already has data' });
       }
-      const resource = {
-        id: 'r1',
-        name: 'Sample room',
-        timeZone: body.timeZone,
-      };
+      const resource = { id: 'r1', name: 'Sample room' };
       const service = { id: 's1', name: 'Sample visit', durationMinutes: 30 };
       data.resources.push(resource);
       data.services.push(service);
@@ -498,7 +492,6 @@ export function fakeApi(given: Partial<Data> = {}) {
     if (resourceMatch[2] === '/availability') {
       const { slots, openWeekdays, closedDays } = data;
       return reply(200, {
-        timeZone: resource.timeZone,
         slots,
         openWeekdays,
         closedDays,
@@ -512,7 +505,7 @@ export function fakeApi(given: Partial<Data> = {}) {
       }
       if (method === 'POST') {
         // Like the server: every date from `from` to `to`, with how many
-        // confirmed bookings are on it, on the room's own calendar.
+        // confirmed bookings are on it, by IST date.
         const days: { date: string; confirmedBookings: number }[] = [];
         for (
           let day = body.from;
@@ -526,9 +519,7 @@ export function fakeApi(given: Partial<Data> = {}) {
             (b) =>
               b.resourceId === resource.id &&
               b.status === 'confirmed' &&
-              new Intl.DateTimeFormat('en-CA', {
-                timeZone: resource.timeZone,
-              }).format(new Date(b.startsAt)) === day,
+              localDate(b.startsAt) === day,
           ).length;
           days.push({ date: day, confirmedBookings });
         }

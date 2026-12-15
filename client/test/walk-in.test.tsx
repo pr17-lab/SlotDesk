@@ -8,8 +8,8 @@ import { fakeApi, type Booking, type Org } from './fake-api';
 
 const owner: Org = { id: 'o1', name: 'Northside Clinic', role: 'owner' };
 const staff: Org = { ...owner, role: 'staff' };
-const mehta = { id: 'r1', name: 'Dr. Mehta', timeZone: 'Asia/Kolkata' };
-const rao = { id: 'r2', name: 'Dr. Rao', timeZone: 'Asia/Kolkata' };
+const mehta = { id: 'r1', name: 'Dr. Mehta' };
+const rao = { id: 'r2', name: 'Dr. Rao' };
 const consultation = { id: 's1', name: 'Consultation', durationMinutes: 30 };
 const checkup = { id: 's2', name: 'Check-up', durationMinutes: 15 };
 const windows = [1, 2, 3, 4, 5].map((weekday) => ({

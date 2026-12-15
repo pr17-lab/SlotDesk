@@ -8,7 +8,7 @@ import { fakeApi, type Booking, type Org, type Slot } from './fake-api';
 
 const owner: Org = { id: 'o1', name: 'Northside Clinic', role: 'owner' };
 const staff: Org = { ...owner, role: 'staff' };
-const room = { id: 'r1', name: 'Consultation room', timeZone: 'Asia/Kolkata' };
+const room = { id: 'r1', name: 'Consultation room' };
 const consultation = { id: 's1', name: 'Consultation', durationMinutes: 30 };
 const windows = [1, 2, 3, 4, 5].map((weekday) => ({
   weekday,
@@ -123,7 +123,7 @@ it('shows the history for a number, newest first, and keeps the number out of th
   ).toBeTruthy();
   const rows = card.getAllByRole('listitem');
   expect(rows).toHaveLength(3);
-  // Newest first, in the room's own zone, with the year.
+  // Newest first, in IST, with the year.
   expect(within(rows[0]).getByText(/Sun 4 May 2098, 9:00 AM IST/)).toBeTruthy();
   expect(within(rows[0]).getByText('Cancelled')).toBeTruthy();
   expect(within(rows[1]).getByText('No-show')).toBeTruthy();

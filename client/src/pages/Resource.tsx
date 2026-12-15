@@ -24,14 +24,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Page } from '../Page';
 import { requireUser } from '../session';
-import {
-  addDays,
-  dayLabel,
-  localDate,
-  localTime,
-  minutesLabel,
-  zoneName,
-} from '../time';
+import { addDays, dayLabel, localDate, localTime, minutesLabel } from '../time';
 import {
   Breadcrumb,
   Card,
@@ -91,30 +84,20 @@ export async function resourceLoader({ params, request }: LoaderFunctionArgs) {
   const base = `/orgs/${orgId}/resources/${resourceId}`;
   const search = new URL(request.url).searchParams;
 
-  // Today depends on the resource's zone, so the range waits for the resource.
-  const resourceRequest = api<{ id: string; name: string; timeZone: string }>(
-    base,
-  );
-  const rangeRequest = resourceRequest.then((resource) => {
-    const today = localDate(new Date(), resource.timeZone);
-    const from = firstDay(search.get('from'), today);
-    return { today, from, to: addDays(from, 6) };
-  });
-  const [org, resource, hours, closed, services, range, bookings] =
-    await Promise.all([
-      api<Org>(`/orgs/${orgId}`),
-      resourceRequest,
-      api<{ windows: Window[] }>(`${base}/working-hours`),
-      api<{ closedDays: string[] }>(`${base}/closed-days`),
-      api<Service[]>(`/orgs/${orgId}/services`),
-      rangeRequest,
-      rangeRequest.then(({ from, to }) =>
-        api<Booking[]>(
-          `/orgs/${orgId}/bookings?` +
-            new URLSearchParams({ resourceId, from, to }),
-        ),
-      ),
-    ]);
+  const today = localDate(new Date());
+  const from = firstDay(search.get('from'), today);
+  const range = { today, from, to: addDays(from, 6) };
+  const [org, resource, hours, closed, services, bookings] = await Promise.all([
+    api<Org>(`/orgs/${orgId}`),
+    api<{ id: string; name: string }>(base),
+    api<{ windows: Window[] }>(`${base}/working-hours`),
+    api<{ closedDays: string[] }>(`${base}/closed-days`),
+    api<Service[]>(`/orgs/${orgId}/services`),
+    api<Booking[]>(
+      `/orgs/${orgId}/bookings?` +
+        new URLSearchParams({ resourceId, from, to: range.to }),
+    ),
+  ]);
 
   const service =
     services.find((item) => item.id === search.get('service')) ?? services[0];
@@ -200,10 +183,9 @@ async function bookSlot(orgId: string, resourceId: string, form: FormData) {
     return errorToData(error);
   }
   // Read back to the caller: "Booked: Asha Rao, Mon 7 Dec, 9:00 AM".
-  const timeZone = String(form.get('timeZone'));
-  const day = dayLabel(localDate(created.startsAt, timeZone));
+  const day = dayLabel(localDate(created.startsAt));
   return {
-    notice: `Booked: ${created.customerName}, ${day}, ${localTime(created.startsAt, timeZone)}`,
+    notice: `Booked: ${created.customerName}, ${day}, ${localTime(created.startsAt)}`,
     bookingId: created.id,
   };
 }
@@ -351,13 +333,7 @@ function TimeSelect({
   );
 }
 
-function HoursEditor({
-  windows,
-  timeZone,
-}: {
-  windows: Window[];
-  timeZone: string;
-}) {
+function HoursEditor({ windows }: { windows: Window[] }) {
   const fetcher = useFetcher<typeof resourceAction>();
   const saving = fetcher.state !== 'idle';
   const badDays =
@@ -463,7 +439,7 @@ function HoursEditor({
         <FormMessage result={fetcher.data} />
       </fetcher.Form>
       <p className="text-muted-foreground mt-4 text-sm">
-        {`Times are in ${zoneName(timeZone)}. A day can't stay open until midnight; the latest end is 11:59 PM.`}
+        {`Times are in India Standard Time. A day can't stay open until midnight; the latest end is 11:59 PM.`}
       </p>
     </>
   );
@@ -550,12 +526,11 @@ export function Resource() {
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">
         {resource.name}
       </h1>
-      <p className="text-muted-foreground">{zoneName(resource.timeZone)}</p>
+      <p className="text-muted-foreground">India Standard Time</p>
       {isOwner && <RenameRoom key={resource.name} name={resource.name} />}
 
       <Schedule
         orgId={org.id}
-        timeZone={resource.timeZone}
         services={data.services}
         service={data.service}
         slots={data.slots}
@@ -567,7 +542,6 @@ export function Resource() {
         today={data.today}
       />
       <Bookings
-        timeZone={resource.timeZone}
         services={data.services}
         bookings={data.bookings}
         closedDays={data.closedDays}
@@ -584,11 +558,7 @@ export function Resource() {
       <div className="mt-10">
         <Card title="Working hours" icon={Clock}>
           {canEdit ? (
-            <HoursEditor
-              key={resource.id}
-              windows={windows}
-              timeZone={resource.timeZone}
-            />
+            <HoursEditor key={resource.id} windows={windows} />
           ) : (
             <>
               <ReadOnlyWeek windows={windows} />

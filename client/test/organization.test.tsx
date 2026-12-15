@@ -14,8 +14,8 @@ import { fakeApi, type Booking, type Org } from './fake-api';
 
 const owner: Org = { id: 'o1', name: 'Northside Clinic', role: 'owner' };
 const staff: Org = { ...owner, role: 'staff' };
-const room = { id: 'r1', name: 'Room 1', timeZone: 'Asia/Kolkata' };
-const london = { id: 'r2', name: 'Room 2', timeZone: 'Europe/London' };
+const room = { id: 'r1', name: 'Room 1' };
+const room2 = { id: 'r2', name: 'Room 2' };
 const visit = { id: 's1', name: 'Check-up', durationMinutes: 30 };
 // Monday to Friday, 9:00 AM to 6:00 PM: nine open hours a day.
 const weekdays = [1, 2, 3, 4, 5].map((weekday) => ({
@@ -91,20 +91,7 @@ function solid() {
   );
 }
 
-// Pins the browser's own time zone so the tests give the same result on
-// any laptop and in CI.
-const realResolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
-
-function browserZoneIs(timeZone: string) {
-  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(
-    function (this: Intl.DateTimeFormat) {
-      return { ...realResolvedOptions.call(this), timeZone };
-    },
-  );
-}
-
 beforeEach(() => {
-  browserZoneIs('Asia/Calcutta');
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOW));
 });
@@ -147,17 +134,6 @@ it('names the zone for staff and says when online booking is on', async () => {
   expect(
     await screen.findByText(
       'Staff · India Standard Time · Online booking is on',
-    ),
-  ).toBeTruthy();
-});
-
-it('says how many zones when the rooms are in different ones', async () => {
-  fakeApi({ ...setUp, resources: [room, london] });
-  open();
-
-  expect(
-    await screen.findByText(
-      'Owner · Doctors in 2 time zones · Online booking is off',
     ),
   ).toBeTruthy();
 });
@@ -235,7 +211,6 @@ it('adds the first room inside the checklist, then points at its hours', async (
   expect(await within(list).findByText('Doctor added')).toBeTruthy();
   expect(api.callsTo('POST', '/api/orgs/o1/resources')[0]!.body).toEqual({
     name: 'Studio',
-    timeZone: 'Asia/Kolkata',
   });
   const hours = await within(list).findByRole('link', {
     name: 'Set hours for Studio',
@@ -244,7 +219,7 @@ it('adds the first room inside the checklist, then points at its hours', async (
 });
 
 it('points step 2 at the first room without hours and counts from the data', async () => {
-  fakeApi({ orgs: [owner], resources: [room, london] });
+  fakeApi({ orgs: [owner], resources: [room, room2] });
   open();
 
   const list = await screen.findByRole('region', {
@@ -261,7 +236,7 @@ it('points step 2 at the first room without hours and counts from the data', asy
 it('names the one room that still needs hours', async () => {
   fakeApi({
     orgs: [owner],
-    resources: [room, london],
+    resources: [room, room2],
     windowsByResource: { r1: weekdays },
   });
   open();
@@ -332,7 +307,7 @@ it('goes away once there is a room with hours and a service, and never waits for
 it('does not come back when a later room has no hours yet', async () => {
   fakeApi({
     ...setUp,
-    resources: [room, london],
+    resources: [room, room2],
     windowsByResource: { r1: weekdays, r2: [] },
   });
   open();
@@ -420,8 +395,8 @@ it('says why a room has nothing next', async () => {
     orgs: [owner],
     resources: [
       room,
-      { id: 'r2', name: 'Room 2', timeZone: 'Asia/Kolkata' },
-      { id: 'r3', name: 'Room 3', timeZone: 'Asia/Kolkata' },
+      { id: 'r2', name: 'Room 2' },
+      { id: 'r3', name: 'Room 3' },
     ],
     services: [visit],
     windows: weekdays,
@@ -530,7 +505,7 @@ it('leaves out the service of a booking when it is not in the list', async () =>
 });
 
 it('gives each row one link that covers the row, with a plain arrow', async () => {
-  fakeApi({ ...setUp, resources: [room, london] });
+  fakeApi({ ...setUp, resources: [room, room2] });
   open();
 
   const link = await screen.findByRole('link', { name: 'Room 1' });
@@ -541,10 +516,10 @@ it('gives each row one link that covers the row, with a plain arrow', async () =
   expect(row.querySelector('[aria-hidden="true"]')?.textContent).toBe('›');
 });
 
-it("asks for each room's bookings on that room's own date", async () => {
-  // 20:00 UTC is already Tuesday in India and still Monday in London.
+it("asks for each room's bookings on today's IST date", async () => {
+  // 20:00 UTC on Monday is already Tuesday in IST.
   vi.setSystemTime(new Date('2099-01-05T20:00:00Z'));
-  const api = fakeApi({ ...setUp, resources: [room, london] });
+  const api = fakeApi({ ...setUp, resources: [room, room2] });
   open();
 
   await screen.findByRole('link', { name: 'Room 2' });
@@ -555,7 +530,7 @@ it("asks for each room's bookings on that room's own date", async () => {
     '/api/orgs/o1/bookings?resourceId=r1&from=2099-01-06&to=2099-01-06',
   );
   expect(paths).toContain(
-    '/api/orgs/o1/bookings?resourceId=r2&from=2099-01-05&to=2099-01-05',
+    '/api/orgs/o1/bookings?resourceId=r2&from=2099-01-06&to=2099-01-06',
   );
 });
 
@@ -569,7 +544,7 @@ it('offers one solid Open schedule for a single room, and none for several', asy
 });
 
 it('has no Open schedule button with several rooms', async () => {
-  fakeApi({ ...setUp, resources: [room, london] });
+  fakeApi({ ...setUp, resources: [room, room2] });
   open();
 
   await screen.findByRole('link', { name: 'Room 2' });
@@ -577,7 +552,7 @@ it('has no Open schedule button with several rooms', async () => {
   expect(solid()).toEqual([]);
 });
 
-it('adds a room on demand with the browser zone, and stays open for the next one', async () => {
+it('adds a room on demand with just a name, and stays open for the next one', async () => {
   const api = fakeApi(setUp);
   const user = userEvent.setup();
   open();
@@ -600,7 +575,6 @@ it('adds a room on demand with the browser zone, and stays open for the next one
   expect(await within(todaySection).findByText('Doctor added')).toBeTruthy();
   expect(api.callsTo('POST', '/api/orgs/o1/resources')[0]!.body).toEqual({
     name: 'Room 2',
-    timeZone: 'Asia/Kolkata',
   });
   // Still open, the name cleared, and Cancel now reads Done.
   expect(
@@ -628,56 +602,6 @@ it('closes the add-room row with Cancel and sends nothing', async () => {
 
   expect(within(todaySection).queryByLabelText("Doctor's name")).toBeNull();
   expect(api.callsTo('POST', '/api/orgs/o1/resources')).toEqual([]);
-});
-
-it('starts the time zone picker on the browser zone, mapped', async () => {
-  fakeApi(setUp);
-  const user = userEvent.setup();
-  open();
-
-  await user.click(await screen.findByRole('button', { name: 'Add a doctor' }));
-  const picker = await screen.findByRole('combobox', { name: 'Time zone' });
-  expect((picker as HTMLInputElement).value).toBe('Asia/Kolkata');
-});
-
-it('filters the picker as you type and sends the picked zone', async () => {
-  const api = fakeApi(setUp);
-  // A zone that is not the default, so picking it changes something.
-  browserZoneIs('Europe/London');
-  const user = userEvent.setup();
-  open();
-
-  await user.click(await screen.findByRole('button', { name: 'Add a doctor' }));
-  const picker = await screen.findByRole('combobox', { name: 'Time zone' });
-  await user.clear(picker);
-  await user.type(picker, 'kolk');
-  const option = await screen.findByRole('option', { name: /Asia\/Kolkata/ });
-  expect(option.textContent).toContain('GMT+05:30');
-  await user.click(option);
-
-  await user.type(screen.getByLabelText("Doctor's name"), 'Room 3');
-  await user.click(screen.getByRole('button', { name: 'Add doctor' }));
-
-  await screen.findByText('Doctor added');
-  expect(api.callsTo('POST', '/api/orgs/o1/resources')[0]!.body).toEqual({
-    name: 'Room 3',
-    timeZone: 'Asia/Kolkata',
-  });
-});
-
-it('shows at most 50 zones and says when none match', async () => {
-  fakeApi(setUp);
-  const user = userEvent.setup();
-  open();
-
-  await user.click(await screen.findByRole('button', { name: 'Add a doctor' }));
-  const picker = await screen.findByRole('combobox', { name: 'Time zone' });
-  await user.clear(picker);
-  await user.type(picker, 'a');
-  expect(await screen.findAllByRole('option')).toHaveLength(50);
-
-  await user.type(picker, 'zzzz');
-  expect(await screen.findByText('No matching time zone')).toBeTruthy();
 });
 
 // ---- Services ----

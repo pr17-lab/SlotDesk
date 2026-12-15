@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button';
 import { api, ApiError, errorToData, type Org } from '../api';
 import { Page } from '../Page';
 import { requireUser } from '../session';
-import { browserTimeZone } from '../TimeZonePicker';
 import {
   AddButton,
   Card,
@@ -98,7 +97,7 @@ async function createExample() {
   try {
     const sample = await api<{ resource: { id: string } }>(
       `/orgs/${org.id}/sample-data`,
-      { method: 'POST', body: { timeZone: browserTimeZone() } },
+      { method: 'POST', body: {} },
     );
     return redirect(`/orgs/${org.id}/resources/${sample.resource.id}`);
   } catch {
