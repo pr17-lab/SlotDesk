@@ -17,23 +17,15 @@ import {
 } from '../api';
 import { Page } from '../Page';
 import { requireUser } from '../session';
-import { dayLabel, localDate, localTime, zoneAbbreviation } from '../time';
+import { dayLabel, localDate, localTime } from '../time';
 import { Badge, Breadcrumb, Card, FormMessage, TextField } from '../ui';
 import { VisitBadge } from './VisitControls';
-
-type Resource = { id: string; name: string; timeZone: string };
 
 export async function patientsLoader({ params }: LoaderFunctionArgs) {
   await requireUser();
   const orgId = pathParam(params, 'orgId');
-  const [org, resources] = await Promise.all([
-    api<Org>(`/orgs/${orgId}`),
-    api<Resource[]>(`/orgs/${orgId}/resources`),
-  ]);
-  // Each booking is shown in its own room's zone.
-  const zones: Record<string, string> = {};
-  for (const resource of resources) zones[resource.id] = resource.timeZone;
-  return { org, zones };
+  const org = await api<Org>(`/orgs/${orgId}`);
+  return { org };
 }
 
 // A form post, not a link with the number in it, so the number stays out of
@@ -50,18 +42,11 @@ export async function patientsAction({ params, request }: ActionFunctionArgs) {
   }
 }
 
-function History({
-  bookings,
-  zones,
-}: {
-  bookings: PatientBooking[];
-  zones: Record<string, string>;
-}) {
+function History({ bookings }: { bookings: PatientBooking[] }) {
   return (
     <ul className="mt-4">
       {bookings.map((booking) => {
-        const zone = zones[booking.resourceId] ?? 'UTC';
-        const date = localDate(booking.startsAt, zone);
+        const date = localDate(booking.startsAt);
         return (
           <li
             key={booking.id}
@@ -69,7 +54,7 @@ function History({
           >
             <div>
               <p className="font-medium">
-                {`${dayLabel(date)} ${date.slice(0, 4)}, ${localTime(booking.startsAt, zone)} ${zoneAbbreviation(booking.startsAt, zone)}`}
+                {`${dayLabel(date)} ${date.slice(0, 4)}, ${localTime(booking.startsAt)} IST`}
               </p>
               <p className="text-muted-foreground text-sm">
                 {`${booking.serviceName} · ${booking.resourceName} · ${booking.customerName}`}
@@ -95,7 +80,7 @@ function plural(count: number, one: string, many: string) {
 }
 
 export function Patients() {
-  const { org, zones } = useLoaderData<typeof patientsLoader>();
+  const { org } = useLoaderData<typeof patientsLoader>();
   const data = useActionData<typeof patientsAction>();
   const looking = useNavigation().state !== 'idle';
   // The action's answers are written out as variants; this reads them flat.
@@ -158,7 +143,7 @@ export function Patients() {
                 {`Showing the latest ${patient.bookings.length} of ${patient.total}.`}
               </p>
             )}
-            <History bookings={patient.bookings} zones={zones} />
+            <History bookings={patient.bookings} />
           </Card>
         </div>
       )}

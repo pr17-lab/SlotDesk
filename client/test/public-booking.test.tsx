@@ -14,8 +14,8 @@ const business: Org = {
   contactPhone: '+91 98765 43210',
   contactEmail: 'hello@sunrise.example',
 };
-const room = { id: 'r1', name: 'Consultation room', timeZone: 'Asia/Kolkata' };
-const doctor = { id: 'r2', name: 'Dr Mehta', timeZone: 'Asia/Kolkata' };
+const room = { id: 'r1', name: 'Consultation room' };
+const doctor = { id: 'r2', name: 'Dr Mehta' };
 const consultation = { id: 's1', name: 'Consultation', durationMinutes: 30 };
 
 // 9:00 and 9:30 AM on Monday 5 January 2099 in India, and 10:00 AM on the

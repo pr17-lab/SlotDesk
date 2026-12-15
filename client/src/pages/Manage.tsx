@@ -5,7 +5,7 @@ import { DialogClose } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { api, ApiError } from '../api';
 import { Page } from '../Page';
-import { dayLabel, localDate, localTime, zoneAbbreviation } from '../time';
+import { dayLabel, localDate, localTime } from '../time';
 import {
   Card,
   ContactLines,
@@ -33,7 +33,6 @@ type Managed = {
       resourceName: string;
       startsAt: string;
       endsAt: string;
-      timeZone: string;
       cancelBefore: string;
     }
   | { started: true }
@@ -119,8 +118,8 @@ function ManageLink({ token }: { token: string }) {
   return <ManagedBooking token={token} initial={view.booking} />;
 }
 
-const when = (instant: string, timeZone: string) =>
-  `${dayLabel(localDate(instant, timeZone))}, ${localTime(instant, timeZone)} ${zoneAbbreviation(instant, timeZone)}`;
+const when = (instant: string) =>
+  `${dayLabel(localDate(instant))}, ${localTime(instant)} IST`;
 
 function ManagedBooking({
   token,
@@ -170,7 +169,7 @@ function ManagedBooking({
           {[
             ['Service', upcoming.serviceName],
             ['Doctor', upcoming.resourceName],
-            ['When', when(upcoming.startsAt, upcoming.timeZone)],
+            ['When', when(upcoming.startsAt)],
           ].map(([label, value]) => (
             <div key={label} className="flex gap-4 py-2">
               <dt className="text-muted-foreground w-20 shrink-0">{label}</dt>
@@ -193,7 +192,7 @@ function ManagedBooking({
         <p className="mt-4">This booking has already taken place.</p>
       ) : canCancel ? (
         <>
-          <p className="mt-4">{`You can cancel online until ${when(upcoming.cancelBefore, upcoming.timeZone)}.`}</p>
+          <p className="mt-4">{`You can cancel online until ${when(upcoming.cancelBefore)}.`}</p>
           <Button
             type="button"
             variant="destructive"
@@ -234,7 +233,7 @@ function ManagedBooking({
           onClose={() => setConfirming(false)}
         >
           <p className="mt-2">
-            {`${upcoming.serviceName}, ${when(upcoming.startsAt, upcoming.timeZone)}. The time becomes free for others.`}
+            {`${upcoming.serviceName}, ${when(upcoming.startsAt)}. The time becomes free for others.`}
           </p>
           <div className="mt-4 space-y-4">
             <FormMessage result={error ? { error } : null} />

@@ -8,12 +8,10 @@ import { VisitBadge } from './VisitControls';
 import type { resourceAction } from './Resource';
 
 export function Bookings({
-  timeZone,
   services,
   bookings,
   closedDays,
 }: {
-  timeZone: string;
   services: Service[];
   bookings: Booking[];
   closedDays: string[];
@@ -41,7 +39,7 @@ export function Bookings({
       ) : (
         <ul className="divide-border mt-4 divide-y">
           {bookings.map((booking) => {
-            const time = when(booking, timeZone);
+            const time = when(booking);
             const confirmed = booking.status === 'confirmed';
             const service = services.find((s) => s.id === booking.serviceId);
             return (
@@ -61,9 +59,9 @@ export function Bookings({
                 </div>
                 <div className="flex items-center gap-3">
                   {confirmed &&
-                    closedDays.includes(
-                      localDate(booking.startsAt, timeZone),
-                    ) && <Badge>Day closed</Badge>}
+                    closedDays.includes(localDate(booking.startsAt)) && (
+                      <Badge>Day closed</Badge>
+                    )}
                   {booking.source === 'public' && <Badge>Online</Badge>}
                   <Badge tone={confirmed ? 'accent' : 'neutral'}>
                     {confirmed ? 'Confirmed' : 'Cancelled'}
@@ -94,7 +92,6 @@ export function Bookings({
         <BookingDialog
           booking={chosen}
           service={services.find((item) => item.id === chosen.serviceId)}
-          timeZone={timeZone}
           fetcher={fetcher}
           confirmFirst
           onClose={() => setChosen(null)}

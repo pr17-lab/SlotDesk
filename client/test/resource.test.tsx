@@ -7,7 +7,7 @@ import { fakeApi, type Org, type Window } from './fake-api';
 
 const owner: Org = { id: 'o1', name: 'Northside Clinic', role: 'owner' };
 const staff: Org = { ...owner, role: 'staff' };
-const room = { id: 'r1', name: 'Room 1', timeZone: 'Europe/London' };
+const room = { id: 'r1', name: 'Room 1' };
 const hoursPath = '/api/orgs/o1/resources/r1/working-hours';
 
 const weekdays: Window[] = [1, 2, 3, 4, 5].map((weekday) => ({
@@ -220,7 +220,7 @@ it('says the latest end is 11:59 PM', async () => {
 
   expect(
     await screen.findByText(
-      /^Times are in (Greenwich Mean|British Summer) Time\. A day can't stay open until midnight; the latest end is 11:59 PM\.$/,
+      "Times are in India Standard Time. A day can't stay open until midnight; the latest end is 11:59 PM.",
     ),
   ).toBeTruthy();
 });

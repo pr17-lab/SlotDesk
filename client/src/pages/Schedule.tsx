@@ -23,7 +23,6 @@ import {
   localMinutes,
   localTime,
   timeRange,
-  zoneAbbreviation,
 } from '../time';
 import {
   FormMessage,
@@ -82,19 +81,17 @@ function BookDialog({
   orgId,
   slot,
   service,
-  timeZone,
   fetcher,
   onClose,
 }: {
   orgId: string;
   slot: Slot;
   service: Service;
-  timeZone: string;
   fetcher: ReturnType<typeof useFetcher<typeof resourceAction>>;
   onClose: () => void;
 }) {
   const booking = fetcher.state !== 'idle';
-  const date = localDate(slot.startsAt, timeZone);
+  const date = localDate(slot.startsAt);
   // One key for every try in this dialog, so a retry after a lost answer
   // gets the same booking back instead of a 409.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
@@ -104,7 +101,7 @@ function BookDialog({
 
   return (
     <Modal
-      title={`Book ${localTime(slot.startsAt, timeZone)}, ${dayLabel(date, true)}`}
+      title={`Book ${localTime(slot.startsAt)}, ${dayLabel(date, true)}`}
       onClose={onClose}
     >
       <p className="text-muted-foreground mt-1 text-sm">
@@ -114,7 +111,6 @@ function BookDialog({
         <input type="hidden" name="intent" value="book" />
         <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
         <input type="hidden" name="startsAt" value={slot.startsAt} />
-        <input type="hidden" name="timeZone" value={timeZone} />
         <input type="hidden" name="serviceId" value={service.id} />
         <TextField
           label="Patient's name"
@@ -160,7 +156,6 @@ function BookDialog({
 
 export function Schedule({
   orgId,
-  timeZone,
   services,
   service,
   slots,
@@ -172,7 +167,6 @@ export function Schedule({
   today,
 }: {
   orgId: string;
-  timeZone: string;
   services: Service[];
   service: Service | undefined;
   slots: Slot[];
@@ -262,9 +256,7 @@ export function Schedule({
       .filter((booking) => booking.status === 'confirmed')
       .map((booking) => ({ ...booking, booking })),
   ];
-  const dates = new Map(
-    items.map((item) => [item, localDate(item.startsAt, timeZone)]),
-  );
+  const dates = new Map(items.map((item) => [item, localDate(item.startsAt)]));
   const dayItems = days.map((day) =>
     items
       .filter((item) => dates.get(item) === day)
@@ -287,7 +279,7 @@ export function Schedule({
   // start of each working window, so the rows are not always 15 minutes apart.
   // Each item's minutes are worked out once: Intl formatters are slow to make.
   const startMinutes = new Map(
-    items.map((item) => [item, localMinutes(item.startsAt, timeZone)]),
+    items.map((item) => [item, localMinutes(item.startsAt)]),
   );
   const startOf = (item: Item) => startMinutes.get(item) ?? 0;
   const rowMinutes = [...new Set(startMinutes.values())].sort((a, b) => a - b);
@@ -300,7 +292,7 @@ export function Schedule({
   // A booking covers every row from its start up to, not including, its end.
   function spanOf(item: Item) {
     const start = startOf(item);
-    let end = localMinutes(item.endsAt, timeZone);
+    let end = localMinutes(item.endsAt);
     if (end <= start) end += 1440; // it ends at or after the next midnight
     return rowMinutes.filter((minutes) => minutes >= start && minutes < end)
       .length;
@@ -346,9 +338,7 @@ export function Schedule({
       </SkipLink>
       <p className="mt-3 text-sm">
         <span className="font-medium">{`${dayLabel(from)} to ${dayLabel(to)}`}</span>
-        <span className="text-muted-foreground">
-          {` · times in ${zoneAbbreviation(new Date(), timeZone)}`}
-        </span>
+        <span className="text-muted-foreground">{` · times in IST`}</span>
       </p>
       <FormMessage result={{ notice }} focus={Boolean(cancelNotice)} />
 
@@ -393,7 +383,7 @@ export function Schedule({
             style={cell(1, rowOf(row))}
             className="text-muted-foreground hidden pt-2 text-xs whitespace-nowrap md:[grid-column:var(--col)] md:[grid-row:var(--row)] md:block"
           >
-            {localTime(row.startsAt, timeZone)}
+            {localTime(row.startsAt)}
           </li>
         ))}
         {days.map((day, dayIndex) => {
@@ -432,9 +422,6 @@ export function Schedule({
                 </p>
               ) : (
                 <ul className="flex flex-wrap gap-2 p-2 md:contents">
-                  {/* shortcut: two items with the same start on one day (a
-                      daylight-saving fall-back) overlap in one cell; stack them
-                      if that ever matters. */}
                   {dayItems[dayIndex].map((item) =>
                     item.booking ? (
                       <li
@@ -461,14 +448,14 @@ export function Schedule({
                         >
                           <span aria-hidden="true">
                             <span className="block text-xs font-medium">
-                              {timeRange(item.startsAt, item.endsAt, timeZone)}
+                              {timeRange(item.startsAt, item.endsAt)}
                             </span>
                             <span className="line-clamp-2">
                               {item.booking.customerName}
                             </span>
                           </span>
                           <span className="sr-only">
-                            {`Booked ${timeRange(item.startsAt, item.endsAt, timeZone)}, ${item.booking.customerName}`}
+                            {`Booked ${timeRange(item.startsAt, item.endsAt)}, ${item.booking.customerName}`}
                           </span>
                           {closedDays.includes(day) && (
                             <span className="block text-xs font-semibold">
@@ -486,7 +473,7 @@ export function Schedule({
                       >
                         <button
                           type="button"
-                          aria-label={`Book ${localTime(item.startsAt, timeZone)} on ${dayLabel(day, true)}`}
+                          aria-label={`Book ${localTime(item.startsAt)} on ${dayLabel(day, true)}`}
                           onClick={() => {
                             setDialog({ kind: 'book', slot: item });
                             setAttempt(attempt + 1);
@@ -495,7 +482,7 @@ export function Schedule({
                         >
                           {/* The row already shows the time on a laptop. */}
                           <span className="md:hidden">
-                            {localTime(item.startsAt, timeZone)}
+                            {localTime(item.startsAt)}
                           </span>
                           <span className="text-muted-foreground hidden font-normal md:inline">
                             Free
@@ -517,7 +504,6 @@ export function Schedule({
           orgId={orgId}
           slot={dialog.slot}
           service={service}
-          timeZone={timeZone}
           fetcher={fetcher}
           onClose={() => setDialog(null)}
         />
@@ -529,7 +515,6 @@ export function Schedule({
           service={services.find(
             (item) => item.id === dialog.booking.serviceId,
           )}
-          timeZone={timeZone}
           fetcher={cancelFetcher}
           onClose={() => setDialog(null)}
         />

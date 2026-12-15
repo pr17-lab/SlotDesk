@@ -1,10 +1,11 @@
-// Date and time helpers. Instants are always shown in the resource's own
-// zone, never the browser's. We never turn a local time into UTC.
+// Date and time helpers. SlotDesk is India only: instants are always shown in
+// IST, never the browser's zone. We never turn a local time into UTC.
+export const TIME_ZONE = 'Asia/Kolkata';
 
-// "2099-01-05" for an instant, as the calendar date in that zone.
-export function localDate(instant: string | Date, timeZone: string) {
+// "2099-01-05" for an instant, as the calendar date in IST.
+export function localDate(instant: string | Date) {
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
+    timeZone: TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -15,9 +16,9 @@ export function localDate(instant: string | Date, timeZone: string) {
 }
 
 // The hour, minute and AM/PM of an instant in 12-hour form.
-function clockParts(instant: string, timeZone: string) {
+function clockParts(instant: string) {
   const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
+    timeZone: TIME_ZONE,
     hour: 'numeric',
     minute: '2-digit',
   }).formatToParts(new Date(instant));
@@ -31,35 +32,25 @@ function clockParts(instant: string, timeZone: string) {
 }
 
 // "9:15 AM" for an instant. Joined by hand so the space is a normal space.
-export function localTime(instant: string, timeZone: string) {
-  const { hour, minute, period } = clockParts(instant, timeZone);
+export function localTime(instant: string) {
+  const { hour, minute, period } = clockParts(instant);
   return `${hour}:${minute} ${period}`;
 }
 
 // "9:00–9:30 AM", or "11:30 AM–12:00 PM" when the two ends differ in AM/PM.
-export function timeRange(startsAt: string, endsAt: string, timeZone: string) {
-  const start = clockParts(startsAt, timeZone);
-  const end = clockParts(endsAt, timeZone);
+export function timeRange(startsAt: string, endsAt: string) {
+  const start = clockParts(startsAt);
+  const end = clockParts(endsAt);
   if (start.period !== end.period) {
-    return `${localTime(startsAt, timeZone)}–${localTime(endsAt, timeZone)}`;
+    return `${localTime(startsAt)}–${localTime(endsAt)}`;
   }
   return `${start.hour}:${start.minute}–${end.hour}:${end.minute} ${end.period}`;
 }
 
-// "IST", "GMT-5" ... the short zone name at that instant (it can change with
-// daylight saving). en-IN gives "IST" for India, where en-US would not.
-export function zoneAbbreviation(instant: string | Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en-IN', {
-    timeZone,
-    timeZoneName: 'short',
-  }).formatToParts(new Date(instant));
-  return parts.find((item) => item.type === 'timeZoneName')?.value ?? timeZone;
-}
-
-// Minutes since local midnight for an instant, like 540 for 09:00.
-export function localMinutes(instant: string, timeZone: string) {
+// Minutes since IST midnight for an instant, like 540 for 09:00.
+export function localMinutes(instant: string) {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
+    timeZone: TIME_ZONE,
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
@@ -141,16 +132,4 @@ export function expiresIn(expiresAt: string, now: number) {
   if (hours < 48)
     return `expires in ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
   return `expires in ${Math.floor(hours / 24)} days`;
-}
-
-// "India Standard Time": the zone's name in full words, for a status line.
-export function zoneName(
-  timeZone: string,
-  instant: string | Date = new Date(),
-) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    timeZoneName: 'long',
-  }).formatToParts(new Date(instant));
-  return parts.find((item) => item.type === 'timeZoneName')?.value ?? timeZone;
 }

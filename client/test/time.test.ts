@@ -3,8 +3,11 @@ import {
   durationLabel,
   emptyDayReason,
   expiresIn,
+  localDate,
+  localMinutes,
+  localTime,
+  timeRange,
   weekdayOf,
-  zoneName,
 } from '../src/time';
 
 it.each([
@@ -39,9 +42,16 @@ it('numbers weekdays from Monday as 1 to Sunday as 7, like working hours', () =>
   expect(weekdayOf('2099-01-11')).toBe(7);
 });
 
-it('names a time zone in full words', () => {
-  expect(zoneName('Asia/Kolkata')).toBe('India Standard Time');
-  expect(zoneName('UTC')).toBe('Coordinated Universal Time');
+// Always IST, whatever zone the computer running the test is set to. CI runs
+// this file with TZ set to India, UTC and New York.
+it('shows an instant in IST, not in the computer zone', () => {
+  // 19:00Z on the 4th is 00:30 IST on the 5th.
+  expect(localDate('2099-01-04T19:00:00Z')).toBe('2099-01-05');
+  expect(localTime('2099-01-04T19:00:00Z')).toBe('12:30 AM');
+  expect(localMinutes('2099-01-04T19:00:00Z')).toBe(30);
+  expect(timeRange('2099-01-05T03:30:00Z', '2099-01-05T04:00:00Z')).toBe(
+    '9:00–9:30 AM',
+  );
 });
 
 // Open Monday to Friday; today is Wednesday 7 January 2099.

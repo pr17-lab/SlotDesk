@@ -7,7 +7,7 @@ import { fakeApi, type Booking, type Org } from './fake-api';
 
 const owner: Org = { id: 'o1', name: 'Northside Clinic', role: 'owner' };
 const staff: Org = { ...owner, role: 'staff' };
-const room = { id: 'r1', name: 'Dr Mehta', timeZone: 'Asia/Kolkata' };
+const room = { id: 'r1', name: 'Dr Mehta' };
 const consultation = { id: 's1', name: 'Consultation', durationMinutes: 30 };
 const windows = [1, 2, 3, 4, 5].map((weekday) => ({
   weekday,

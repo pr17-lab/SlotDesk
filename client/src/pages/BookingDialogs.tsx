@@ -3,26 +3,20 @@ import type { useFetcher } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { DialogClose } from '@/components/ui/dialog';
 import type { Booking, Service } from '../api';
-import {
-  dayLabel,
-  localDate,
-  localTime,
-  timeRange,
-  zoneAbbreviation,
-} from '../time';
+import { dayLabel, localDate, localTime, timeRange } from '../time';
 import { Badge, FormMessage, Modal, SecondaryButton, focusStyle } from '../ui';
 import type { resourceAction } from './Resource';
 
 // "Monday 5 January", "Mon 5 Jan", "9:00–9:30 AM", "9:00 AM" and "IST" for one
-// booking, in the resource's zone.
-export function when(booking: Booking, timeZone: string) {
-  const date = localDate(booking.startsAt, timeZone);
+// booking.
+export function when(booking: Booking) {
+  const date = localDate(booking.startsAt);
   return {
     day: dayLabel(date, true),
     shortDay: dayLabel(date),
-    range: timeRange(booking.startsAt, booking.endsAt, timeZone),
-    start: localTime(booking.startsAt, timeZone),
-    zone: zoneAbbreviation(booking.startsAt, timeZone),
+    range: timeRange(booking.startsAt, booking.endsAt),
+    start: localTime(booking.startsAt),
+    zone: 'IST',
   };
 }
 
@@ -53,21 +47,19 @@ export function CustomerContact({ booking }: { booking: Booking }) {
 export function BookingDialog({
   booking,
   service,
-  timeZone,
   fetcher,
   confirmFirst = false,
   onClose,
 }: {
   booking: Booking;
   service: Service | undefined;
-  timeZone: string;
   fetcher: ReturnType<typeof useFetcher<typeof resourceAction>>;
   confirmFirst?: boolean;
   onClose: () => void;
 }) {
   const [confirming, setConfirming] = useState(confirmFirst);
   const cancelling = fetcher.state !== 'idle';
-  const time = when(booking, timeZone);
+  const time = when(booking);
 
   if (confirming) {
     return (

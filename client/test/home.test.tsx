@@ -226,18 +226,7 @@ it('makes Sign out a text control, not a solid button', async () => {
 
 // ---- The example business (was "Create sample data" on the business page) ----
 
-const realResolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
-
-function browserZoneIs(timeZone: string) {
-  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(
-    function (this: Intl.DateTimeFormat) {
-      return { ...realResolvedOptions.call(this), timeZone };
-    },
-  );
-}
-
 it('creates an example clinic with sample data and opens its doctor', async () => {
-  browserZoneIs('Asia/Calcutta');
   const api = fakeApi();
   openHome();
 
@@ -253,7 +242,7 @@ it('creates an example clinic with sample data and opens its doctor', async () =
   });
   const samples = api.callsTo('POST', '/api/orgs/new1/sample-data');
   expect(samples).toHaveLength(1);
-  expect(samples[0]!.body).toEqual({ timeZone: 'Asia/Kolkata' });
+  expect(samples[0]!.body).toEqual({});
 });
 
 it('offers the example clinic only while there are no clinics', async () => {
@@ -267,7 +256,6 @@ it('offers the example clinic only while there are no clinics', async () => {
 });
 
 it('keeps the empty example clinic and says so when its sample data fails', async () => {
-  browserZoneIs('Asia/Calcutta');
   const api = fakeApi();
   api.failNext('POST', '/api/orgs/new1/sample-data', 500, {});
   openHome();

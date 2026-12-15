@@ -8,7 +8,6 @@ import { fakeApi, type Booking, type Resource, type Slot } from './fake-api';
 const room: Resource = {
   id: 'r1',
   name: 'Consultation room',
-  timeZone: 'Asia/Kolkata',
 };
 const consultation = { id: 's1', name: 'Consultation', durationMinutes: 30 };
 const windows = [1, 2, 3, 4, 5].map((weekday) => ({
@@ -239,25 +238,6 @@ it('says which zone the times are in, on the line with the dates', async () => {
   expect(line?.textContent).toBe('Mon 5 Jan to Sun 11 Jan · times in IST');
 });
 
-it('lists bookings with the zone abbreviation of another zone', async () => {
-  open({
-    resource: { ...room, timeZone: 'America/New_York' },
-    bookings: [
-      bookingAt(monday, '00:00', {
-        startsAt: '2099-01-05T14:00:00.000Z',
-        endsAt: '2099-01-05T14:30:00.000Z',
-      }),
-    ],
-  });
-  await waitForPage();
-
-  expect(
-    await card('All bookings this week').findByText(
-      'Mon 5 Jan, 9:00–9:30 AM GMT-5',
-    ),
-  ).toBeTruthy();
-});
-
 it('puts the cursor in Name when the dialog opens', async () => {
   open({ slots: [slotAt(monday, '09:00')] });
 
@@ -391,7 +371,7 @@ it('puts a later first slot in its own time row, not the day top', async () => {
   );
 });
 
-it('orders rows by the resource-zone time across UTC midnight', async () => {
+it('orders rows by IST time across UTC midnight', async () => {
   // 12:30 AM in India is still the day before in UTC, 6:00 AM is not.
   open({ slots: [slotAt(monday, '00:30'), slotAt(monday, '06:00')] });
   await waitForPage();

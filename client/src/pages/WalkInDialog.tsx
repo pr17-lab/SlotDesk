@@ -44,7 +44,6 @@ export function WalkInDialog({
         <input type="hidden" name="intent" value="walk-in" />
         <input type="hidden" name="resourceId" value={room.id} />
         <input type="hidden" name="doctorName" value={room.name} />
-        <input type="hidden" name="timeZone" value={room.timeZone} />
         <TextField
           label="Patient's name"
           name="customerName"

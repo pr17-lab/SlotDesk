@@ -16,7 +16,7 @@ import {
 } from '../api';
 import { Page } from '../Page';
 import { requireUser } from '../session';
-import { localDate, localTime, zoneName } from '../time';
+import { localDate, localTime } from '../time';
 import { Breadcrumb, SecondaryLink, Section } from '../ui';
 import { BookingPage } from './OrganizationBookingPage';
 import { Checklist } from './OrganizationChecklist';
@@ -34,14 +34,13 @@ export type WorkingWindow = {
 export type Room = {
   id: string;
   name: string;
-  timeZone: string;
   windows: WorkingWindow[];
   bookings: Booking[];
   // Today is one of the room's closed days.
   closedToday: boolean;
 };
 
-type Resource = { id: string; name: string; timeZone: string };
+type Resource = { id: string; name: string };
 
 export async function organizationLoader({ params }: LoaderFunctionArgs) {
   await requireUser();
@@ -54,11 +53,10 @@ export async function organizationLoader({ params }: LoaderFunctionArgs) {
     api<Service[]>(`/orgs/${orgId}/services`),
   ]);
 
-  // Each room's hours and its bookings for today, where "today" is the date
-  // in that room's own time zone.
+  // Each room's hours and its bookings for today in IST.
+  const today = localDate(new Date(now));
   const rooms: Room[] = await Promise.all(
     resources.map(async (resource) => {
-      const today = localDate(new Date(now), resource.timeZone);
       const [hours, closed, bookings] = await Promise.all([
         api<{ windows: WorkingWindow[] }>(
           `/orgs/${orgId}/resources/${resource.id}/working-hours`,
@@ -146,7 +144,7 @@ async function bookWalkIn(orgId: string, form: FormData) {
         customerPhone: String(form.get('customerPhone')),
       },
     });
-    const time = localTime(created.startsAt, String(form.get('timeZone')));
+    const time = localTime(created.startsAt);
     return { notice: `Walk-in booked: ${created.customerName}, ${time}` };
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
@@ -178,10 +176,9 @@ export async function organizationAction({
 
   try {
     if (intent === 'add-resource') {
-      const timeZone = String(form.get('timeZone'));
       await api(`/orgs/${orgId}/resources`, {
         method: 'POST',
-        body: { name, timeZone },
+        body: { name },
       });
       return { notice: 'Doctor added' };
     }
@@ -324,19 +321,12 @@ export async function organizationAction({
   return { error: 'Something went wrong' };
 }
 
-// "Owner · India Standard Time · Online booking is on". The zone is the
-// rooms' own; with no rooms there is none to name.
+// "Owner · India Standard Time · Online booking is on". With no rooms there
+// are no times to show, so no zone either.
 function statusLine(org: Org, rooms: Room[]) {
-  const zones = [...new Set(rooms.map((room) => room.timeZone))];
-  const [only] = zones;
-  const zone = !only
-    ? null
-    : zones.length === 1
-      ? zoneName(only)
-      : `Doctors in ${zones.length} time zones`;
   return [
     org.role === 'owner' ? 'Owner' : 'Staff',
-    zone,
+    rooms.length > 0 && 'India Standard Time',
     `Online booking is ${org.bookingSlug ? 'on' : 'off'}`,
   ]
     .filter(Boolean)

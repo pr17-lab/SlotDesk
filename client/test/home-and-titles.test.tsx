@@ -60,7 +60,7 @@ it('titles a failed page', async () => {
 it("titles a customer's booking page with the business, not SlotDesk", async () => {
   fakeApi({
     orgs: [{ ...clinic, bookingSlug: 'northside' }],
-    resources: [{ id: 'r1', name: 'Room 1', timeZone: 'Asia/Kolkata' }],
+    resources: [{ id: 'r1', name: 'Room 1' }],
     services: [{ id: 's1', name: 'Consultation', durationMinutes: 30 }],
   });
   openAt('/book/northside');

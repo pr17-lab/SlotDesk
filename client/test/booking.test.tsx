@@ -7,7 +7,7 @@ import { fakeApi, type Booking, type Org, type Slot } from './fake-api';
 
 const owner: Org = { id: 'o1', name: 'Northside Clinic', role: 'owner' };
 const staff: Org = { ...owner, role: 'staff' };
-const room = { id: 'r1', name: 'Consultation room', timeZone: 'Asia/Kolkata' };
+const room = { id: 'r1', name: 'Consultation room' };
 const consultation = { id: 's1', name: 'Consultation', durationMinutes: 30 };
 const longVisit = { id: 's2', name: 'Long visit', durationMinutes: 60 };
 const windows = [1, 2, 3, 4, 5].map((weekday) => ({
@@ -93,7 +93,7 @@ afterEach(() => {
 const bookingsPath = '/api/orgs/o1/bookings';
 const availabilityPath = '/api/orgs/o1/resources/r1/availability';
 
-it('uses the resource-zone date for today when there is no from', async () => {
+it('uses the IST date for today when there is no from', async () => {
   pinClock('2099-01-04T19:00:00Z');
   const api = open({}, '');
 
@@ -174,7 +174,7 @@ it('shows a confirmed booking as a block and leaves cancelled ones out', async (
   expect(grid.queryByText(/Meena/)).toBeNull();
 });
 
-it('puts bookings around midnight in the resource-zone day', async () => {
+it('puts bookings around midnight in the IST day', async () => {
   open({
     bookings: [
       booking({
