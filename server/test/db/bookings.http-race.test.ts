@@ -64,14 +64,14 @@ beforeAll(async () => {
   cookie = owner.cookie;
   orgId = await createOrg(app, cookie, 'HTTP Race Org');
 
-  // A UTC resource open all day, every day (weekdays 1 to 7, minutes 0 to
+  // A resource open all day, every day (weekdays 1 to 7, minutes 0 to
   // 1440), so every start in both tests is offered and the only reason
   // for a 409 is an overlap.
   const resource = await request(app)
     .post(`/api/orgs/${orgId}/resources`)
     .set('Origin', TRUSTED_ORIGIN)
     .set('Cookie', cookie)
-    .send({ name: 'Race Room', timeZone: 'UTC' });
+    .send({ name: 'Race Room' });
   expect(resource.status).toBe(201);
   resourceId = resource.body.id as string;
 
@@ -203,8 +203,9 @@ function tally(answers: Answer[], counts: Record<number, number>): void {
 }
 
 it('identical slot: exactly one 201 and nine 409s per round, over 20 rounds', async () => {
-  // Rounds are one hour apart, so no two rounds overlap.
-  const base = Date.parse('2099-01-05T00:00:00Z');
+  // Rounds are one hour apart, so no two rounds overlap. The base is IST
+  // midnight, so all 20 rounds fit in one IST day.
+  const base = Date.parse('2099-01-04T18:30:00Z');
   const winnerIds: string[] = [];
   const counts: Record<number, number> = {};
 
@@ -249,9 +250,9 @@ it('identical slot: exactly one 201 and nine 409s per round, over 20 rounds', as
 it('staggered starts: only 201s and 409s, never a 5xx, over 20 rounds', async () => {
   // A different day from the identical-slot test. Rounds are four hours
   // apart; one round spans 3 hours 15 minutes (the last start is 135
-  // minutes in and lasts 60), so no two rounds overlap and every round
-  // fits in one day.
-  const base = Date.parse('2099-02-02T00:00:00Z');
+  // minutes in and lasts 60), so no two rounds overlap. The base is IST
+  // midnight, so every round fits in one IST day.
+  const base = Date.parse('2099-02-01T18:30:00Z');
   const winnerIds: string[] = [];
   const counts: Record<number, number> = {};
 

@@ -161,7 +161,6 @@ const soonAnswer = (status: 'confirmed' | 'cancelled') => ({
   resourceName: 'Room one',
   startsAt: SOON,
   endsAt: plus(SOON, 30 * 60 * 1000),
-  timeZone: 'UTC',
   status,
   cancelBefore: plus(SOON, -DAY),
   contactPhone: PHONE,
@@ -203,7 +202,6 @@ beforeAll(async () => {
   orgId = await createOrg(app, alice.cookie, 'Cancel Clinic');
   const room = await asOwner('post', `/api/orgs/${orgId}/resources`, {
     name: 'Room one',
-    timeZone: 'UTC',
   });
   expect(room.status).toBe(201);
   roomId = room.body.id as string;
@@ -275,7 +273,6 @@ describe('booking online with a cancel secret', () => {
       'resourceName',
       'serviceName',
       'startsAt',
-      'timeZone',
     ]);
 
     const row = await client.query<{ hash: Buffer; json: string }>(

@@ -68,7 +68,6 @@ const asOwner = (
 async function createRoom(cookie: string, orgId: string): Promise<string> {
   const res = await asOwner(cookie, 'post', `/api/orgs/${orgId}/resources`, {
     name: 'Room',
-    timeZone: 'UTC',
   });
   expect(res.status).toBe(201);
   const windows = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({

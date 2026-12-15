@@ -22,7 +22,6 @@ const TRUSTED_ORIGIN = 'http://localhost:3000';
 const EVIL_ORIGIN = 'https://evil.example';
 // 15+ characters, the minimum set in src/auth.ts. Never printed.
 const PASSWORD = 'resources-test-pw-15chars';
-const BAD_ZONE = 'Not a valid IANA time zone name';
 
 const { app, pool } = await loadAppOnTestDatabase();
 const { createClient } = requireTestDatabase();
@@ -38,13 +37,13 @@ let orgB: string;
 let resourceA: string; // a resource of org A
 let resourceB: string; // a resource of org B
 
-type Row = { id: string; org_id: string; name: string; time_zone: string };
+type Row = { id: string; org_id: string; name: string };
 
 // Every resource row in the database, in id order: a snapshot to prove a
 // rejected request changed nothing.
 async function allRows(): Promise<Row[]> {
   const result = await client.query<Row>(
-    'SELECT id, org_id, name, time_zone FROM resources ORDER BY id',
+    'SELECT id, org_id, name FROM resources ORDER BY id',
   );
   return result.rows;
 }
@@ -102,11 +101,9 @@ beforeAll(async () => {
   );
   const a = await post(alice.cookie, orgA).send({
     name: 'Room A',
-    timeZone: 'Europe/London',
   });
   const b = await post(dave.cookie, orgB).send({
     name: 'Room B',
-    timeZone: 'America/New_York',
   });
   expect(a.status).toBe(201);
   expect(b.status).toBe(201);
@@ -128,7 +125,7 @@ describe('401: the session check', () => {
       await request(app)
         .post(base(orgA))
         .set('Origin', TRUSTED_ORIGIN)
-        .send({ name: 'X', timeZone: 'UTC' }),
+        .send({ name: 'X' }),
       await request(app)
         .patch(`${base(orgA)}/${resourceA}`)
         .set('Origin', TRUSTED_ORIGIN)
@@ -161,7 +158,7 @@ describe('403: the origin check', () => {
       }
 
       for (const res of [
-        await create.send({ name: 'X', timeZone: 'UTC' }),
+        await create.send({ name: 'X' }),
         await rename.send({ name: 'X' }),
       ]) {
         expect(res.status).toBe(403);
@@ -178,40 +175,20 @@ describe('403: the origin check', () => {
 });
 
 describe('create', () => {
-  it('returns 201 with { id, name, timeZone } and trims the name', async () => {
-    const res = await post(alice.cookie, orgA).send({
-      name: '  Court 1  ',
-      timeZone: 'Asia/Kolkata',
-    });
+  it('returns 201 with { id, name } and trims the name', async () => {
+    const res = await post(alice.cookie, orgA).send({ name: '  Court 1  ' });
     expect(res.status).toBe(201);
-    expect(Object.keys(res.body).sort()).toEqual(['id', 'name', 'timeZone']);
+    expect(Object.keys(res.body).sort()).toEqual(['id', 'name']);
     expect(typeof res.body.id).toBe('string');
     expect(res.body.name).toBe('Court 1');
-    expect(res.body.timeZone).toBe('Asia/Kolkata');
-  });
-
-  it('stores asia/kolkata as Asia/Kolkata and returns the same', async () => {
-    const res = await post(alice.cookie, orgA).send({
-      name: 'Lowercase zone',
-      timeZone: 'asia/kolkata',
-    });
-    expect(res.status).toBe(201);
-    expect(res.body.timeZone).toBe('Asia/Kolkata');
-    const row = await client.query<{ time_zone: string; org_id: string }>(
-      'SELECT time_zone, org_id FROM resources WHERE id = $1',
-      [res.body.id],
-    );
-    expect(row.rows[0]).toEqual({ time_zone: 'Asia/Kolkata', org_id: orgA });
   });
 
   it('allows a second resource with the same name', async () => {
     const first = await post(alice.cookie, orgA).send({
       name: 'Twin',
-      timeZone: 'UTC',
     });
     const second = await post(alice.cookie, orgA).send({
       name: 'Twin',
-      timeZone: 'UTC',
     });
     expect(first.status).toBe(201);
     expect(second.status).toBe(201);
@@ -224,7 +201,6 @@ describe('role check: staff', () => {
     const before = await allRows();
     const create = await post(bob.cookie, orgA).send({
       name: 'X',
-      timeZone: 'UTC',
     });
     const rename = await patch(bob.cookie, orgA, resourceA).send({ name: 'X' });
     for (const res of [create, rename]) {
@@ -246,7 +222,6 @@ describe('role check: staff', () => {
     expect(one.body).toEqual({
       id: resourceA,
       name: 'Room A',
-      timeZone: 'Europe/London',
     });
   });
 });
@@ -258,28 +233,8 @@ describe('POST validation (400)', () => {
   const cases: Array<[string, unknown, string, string | undefined]> = [
     ['no body', undefined, '', undefined],
     ['{}', {}, 'name', undefined],
-    ['an empty name', { name: '', timeZone: 'UTC' }, 'name', undefined],
-    [
-      'a 101-character name',
-      { name: long, timeZone: 'UTC' },
-      'name',
-      undefined,
-    ],
-    ['a missing timeZone', { name: 'X' }, 'timeZone', undefined],
-    ['Mars/Base', { name: 'X', timeZone: 'Mars/Base' }, 'timeZone', BAD_ZONE],
-    ['+05:30', { name: 'X', timeZone: '+05:30' }, 'timeZone', BAD_ZONE],
-    [
-      'a 65-character time zone',
-      { name: 'X', timeZone: 'a'.repeat(65) },
-      'timeZone',
-      undefined,
-    ],
-    [
-      'a non-string time zone',
-      { name: 'X', timeZone: 5 },
-      'timeZone',
-      undefined,
-    ],
+    ['an empty name', { name: '' }, 'name', undefined],
+    ['a 101-character name', { name: long }, 'name', undefined],
   ];
 
   it.each(cases)('rejects %s', async (_label, body, path, message) => {
@@ -294,48 +249,30 @@ describe('POST validation (400)', () => {
     }
     expect(await allRows()).toEqual(before);
   });
-
-  // A 65-character name is not a real zone either, so the 400 would happen
-  // even without the length check. This test fails if .max(64) is removed:
-  // the message would then be the invalid-zone message.
-  it('stops an over-long time zone at the length check, before conversion', async () => {
-    const res = await post(alice.cookie, orgA).send({
-      name: 'X',
-      timeZone: 'a'.repeat(65),
-    });
-    expect(res.status).toBe(400);
-    expect(res.body.details[0].path).toBe('timeZone');
-    expect(res.body.details[0].message).not.toBe(BAD_ZONE);
-  });
 });
 
 describe('PATCH', () => {
   it('renames, trims, and the response matches the database', async () => {
     const created = await post(alice.cookie, orgA).send({
       name: 'Before',
-      timeZone: 'Asia/Kolkata',
     });
     const id = created.body.id as string;
 
     const res = await patch(alice.cookie, orgA, id).send({ name: '  After ' });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      id,
-      name: 'After',
-      timeZone: 'Asia/Kolkata',
-    });
-    const row = await client.query<{ name: string; time_zone: string }>(
-      'SELECT name, time_zone FROM resources WHERE id = $1',
+    expect(res.body).toEqual({ id, name: 'After' });
+    const row = await client.query<{ name: string }>(
+      'SELECT name FROM resources WHERE id = $1',
       [id],
     );
-    expect(row.rows[0]).toEqual({ name: 'After', time_zone: 'Asia/Kolkata' });
+    expect(row.rows[0]).toEqual({ name: 'After' });
   });
 
   it('refuses a body with timeZone, even with a valid name, and changes nothing', async () => {
     const before = await allRows();
     const res = await patch(alice.cookie, orgA, resourceA).send({
       name: 'Renamed',
-      timeZone: 'UTC',
+      timeZone: 'Asia/Kolkata',
     });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('Bad Request');
@@ -383,7 +320,6 @@ describe('list and view', () => {
     const res = await view(alice.cookie, orgA, resourceA);
     expect(res.status).toBe(200);
     expect(res.body.id).toBe(resourceA);
-    expect(res.body.timeZone).toBe('Europe/London');
   });
 
   it.each(['999999', '0', '01', 'abc', '1.5', '9223372036854775808', '-1'])(
@@ -421,7 +357,7 @@ describe('isolation (D-030)', () => {
       const attempts = (orgId: string) => [
         list(user.cookie, orgId),
         view(user.cookie, orgId, resourceA),
-        post(user.cookie, orgId).send({ name: 'X', timeZone: 'UTC' }),
+        post(user.cookie, orgId).send({ name: 'X' }),
         patch(user.cookie, orgId, resourceA).send({ name: 'X' }),
       ];
       const unknown = (await Promise.all(attempts(UNKNOWN_ORG))).map(observed);

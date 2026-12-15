@@ -97,7 +97,6 @@ async function createRoom(
 ): Promise<string> {
   const res = await asOwner(cookie, 'post', `/api/orgs/${orgId}/resources`, {
     name,
-    timeZone: 'UTC',
   });
   expect(res.status).toBe(201);
   const id = res.body.id as string;
@@ -220,8 +219,8 @@ describe('GET /api/public/:slug', () => {
     expect(res.body).toEqual({
       name: 'Sunrise Physio',
       resources: [
-        { id: roomA, name: 'Room one', timeZone: 'UTC' },
-        { id: roomA2, name: 'Room two', timeZone: 'UTC' },
+        { id: roomA, name: 'Room one' },
+        { id: roomA2, name: 'Room two' },
       ],
       services: [{ id: serviceA, name: 'Half hour', durationMinutes: 30 }],
       turnstileSiteKey: '1x00000000000000000000AA',
@@ -288,7 +287,6 @@ describe('free times', () => {
     const res = await freeTimes('sunrise-physio', roomA, week());
     const staff = await staffFreeTimes(roomA, week());
     expect(res.status).toBe(200);
-    expect(res.body.timeZone).toBe('UTC');
     expect(res.body.slots.length).toBeGreaterThan(0);
     // The test room is open every day.
     expect(res.body.openWeekdays).toEqual([1, 2, 3, 4, 5, 6, 7]);
@@ -306,7 +304,6 @@ describe('free times', () => {
       'closedDays',
       'openWeekdays',
       'slots',
-      'timeZone',
     ]);
   });
 
@@ -382,7 +379,6 @@ describe('booking', () => {
       endsAt: new Date(Date.parse(SOON) + 30 * 60 * 1000).toISOString(),
       serviceName: 'Half hour',
       resourceName: 'Room one',
-      timeZone: 'UTC',
       contactPhone: PHONE,
       contactEmail: EMAIL,
     });

@@ -17,7 +17,6 @@
 // fast. The pool has 10 connections; a round uses 9.
 import pg from 'pg';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { addDays, localToday } from '../../src/availability.js';
 import { loadAppOnTestDatabase } from './helpers/auth-app.js';
 import {
   insertOrg,
@@ -34,6 +33,9 @@ const BOOKERS = 8;
 const ROUNDS = 25;
 
 const { pool } = await loadAppOnTestDatabase();
+// After the app loads: availability.js reads the config, which must see the
+// test database.
+const { addDays, localToday } = await import('../../src/availability.js');
 const { createClient } = requireTestDatabase();
 const { createBooking } = await import('../../src/data/bookings.js');
 const { closeDays } = await import('../../src/data/closed-days.js');
@@ -69,7 +71,7 @@ afterAll(async () => {
 
 it('keeps the close count equal to the bookings on the day, over 25 rounds', async () => {
   const now = new Date();
-  const firstDay = addDays(localToday('UTC', now), 3);
+  const firstDay = addDays(localToday(now), 3);
   let created = 0;
   let refused = 0;
 
@@ -92,7 +94,7 @@ it('keeps the close count equal to the bookings on the day, over 25 rounds', asy
       ),
     );
     const [closed, ...results] = await Promise.all([
-      closeDays(orgId, resourceId, 'UTC', day, day),
+      closeDays(orgId, resourceId, day, day),
       ...bookings,
     ]);
 
@@ -130,7 +132,7 @@ async function within<T>(promise: Promise<T>, ms: number) {
 }
 
 it('makes a close wait for a booking that holds the lock, then counts it', async () => {
-  const day = addDays(localToday('UTC', new Date()), 40);
+  const day = addDays(localToday(new Date()), 40);
   const booker = createClient();
   await connectAndVerify(booker);
   try {
@@ -140,7 +142,7 @@ it('makes a close wait for a booking that holds the lock, then counts it', async
       'SELECT id FROM resources WHERE org_id = $1 AND id = $2 FOR UPDATE',
       [orgId, resourceId],
     );
-    const closing = closeDays(orgId, resourceId, 'UTC', day, day);
+    const closing = closeDays(orgId, resourceId, day, day);
     // The close waits here: for its FOR UPDATE, or for the foreign key
     // check's lock on the same row.
     expect(await within(closing, 400)).toBe(PENDING);
@@ -158,7 +160,7 @@ it('makes a close wait for a booking that holds the lock, then counts it', async
 });
 
 it('makes a booking wait for a close that holds the lock, then refuses the day', async () => {
-  const day = addDays(localToday('UTC', new Date()), 41);
+  const day = addDays(localToday(new Date()), 41);
   const closer = createClient();
   await connectAndVerify(closer);
   try {

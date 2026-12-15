@@ -17,7 +17,6 @@ import {
   it,
   vi,
 } from 'vitest';
-import { addDays, localToday } from '../../src/availability.js';
 import { logger } from '../../src/logger.js';
 import {
   createOrg,
@@ -39,9 +38,11 @@ const EVIL_ORIGIN = 'https://evil.example';
 // 15+ characters, the minimum set in src/auth.ts. Never printed.
 const PASSWORD = 'closed-days-pw-15ch';
 const UNKNOWN = '999999';
-const KOLKATA = 'Asia/Kolkata';
 
 const { app, pool } = await loadAppOnTestDatabase();
+// After the app loads: availability.js reads the config, which must see the
+// test database.
+const { addDays, localToday } = await import('../../src/availability.js');
 const { createClient } = requireTestDatabase();
 const {
   listClosedDays,
@@ -58,14 +59,14 @@ let carol: TestUser; // in no organization
 let dave: TestUser; // owner of org B
 let orgA: string;
 let orgB: string;
-let roomA: string; // UTC, open all day every day
-let roomK: string; // Asia/Kolkata, open all day every day
+let roomA: string; // open all day every day
+let roomK: string; // open all day every day
 let roomB: string; // org B's room
 let serviceA: string; // 30 minutes
 
-// Today in the UTC room. The UTC date can change during a run; the tests
-// only use days well after it.
-const today = () => localToday('UTC', new Date());
+// Today in IST. The date can change during a run; the tests only use days
+// well after it.
+const today = () => localToday(new Date());
 const inDays = (days: number) => addDays(today(), days);
 const at10 = (date: string) => `${date}T10:00:00Z`;
 
@@ -85,11 +86,9 @@ async function createRoom(
   cookie: string,
   orgId: string,
   name: string,
-  timeZone: string,
 ): Promise<string> {
   const res = await asOwner(cookie, 'post', `/api/orgs/${orgId}/resources`, {
     name,
-    timeZone,
   });
   expect(res.status).toBe(201);
   const id = res.body.id as string;
@@ -234,9 +233,9 @@ beforeAll(async () => {
     "INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'staff')",
     [orgA, bob.id],
   );
-  roomA = await createRoom(alice.cookie, orgA, 'Chair A', 'UTC');
-  roomK = await createRoom(alice.cookie, orgA, 'Chair K', KOLKATA);
-  roomB = await createRoom(dave.cookie, orgB, 'Chair B', 'UTC');
+  roomA = await createRoom(alice.cookie, orgA, 'Chair A');
+  roomK = await createRoom(alice.cookie, orgA, 'Chair K');
+  roomB = await createRoom(dave.cookie, orgB, 'Chair B');
   const service = await asOwner(
     alice.cookie,
     'post',
@@ -442,9 +441,9 @@ describe('POST validation (400)', () => {
     expect(res.body.error).toBe('Bad Request');
   });
 
-  it("measures today on the room's own calendar", async () => {
-    // Whatever the UTC date is, the Kolkata room's today is its own.
-    const kolkataToday = localToday(KOLKATA, new Date());
+  it('measures today in IST', async () => {
+    // Whatever the UTC date is, today is the IST date.
+    const kolkataToday = localToday(new Date());
     const ok = await close(alice.cookie, orgA, roomK).send({
       from: kolkataToday,
       to: kolkataToday,
@@ -591,9 +590,7 @@ describe('the data functions filter on org_id (D-033 C)', () => {
 
   it("closeDays answers null for A's room under org B and writes nothing", async () => {
     const before = await allRows();
-    expect(
-      await closeDays(orgB, roomA, 'UTC', inDays(5), inDays(5)),
-    ).toBeNull();
+    expect(await closeDays(orgB, roomA, inDays(5), inDays(5))).toBeNull();
     expect(await allRows()).toEqual(before);
   });
 
@@ -631,10 +628,10 @@ describe('confirmedBookings counts', () => {
     });
   });
 
-  it("counts by the room's own date, not the UTC date", async () => {
-    // Kolkata is +05:30. 23:30 on day D is 18:00Z on D; 00:30 on D is
-    // 19:00Z on D-1. Both belong to D in Kolkata.
-    const day = addDays(localToday(KOLKATA, new Date()), 4);
+  it('counts by the IST date, not the UTC date', async () => {
+    // IST is +05:30. 23:30 on day D is 18:00Z on D; 00:30 on D is 19:00Z on
+    // D-1. Both belong to D in IST.
+    const day = addDays(localToday(new Date()), 4);
     const late = await staffBook(bookingBody(`${day}T23:30:00+05:30`, roomK));
     const early = await staffBook(bookingBody(`${day}T00:30:00+05:30`, roomK));
     expect(late.status).toBe(201);
@@ -672,8 +669,9 @@ describe('a closed day in availability and booking', () => {
     const res = await staffFreeTimes(roomA, inDays(3), inDays(5));
     expect(res.status).toBe(200);
     expect(res.body.closedDays).toEqual([day]);
+    // The IST date of each start, not its UTC date.
     const dates = res.body.slots.map((s: { startsAt: string }) =>
-      s.startsAt.slice(0, 10),
+      localToday(new Date(s.startsAt)),
     );
     expect(dates).not.toContain(day);
     expect(dates).toContain(inDays(3));
@@ -690,10 +688,10 @@ describe('a closed day in availability and booking', () => {
       'closedDays',
       'openWeekdays',
       'slots',
-      'timeZone',
     ]);
+    // The IST date of each start, not its UTC date.
     const dates = res.body.slots.map((s: { startsAt: string }) =>
-      s.startsAt.slice(0, 10),
+      localToday(new Date(s.startsAt)),
     );
     expect(dates).not.toContain(day);
   });
@@ -734,15 +732,15 @@ describe('a closed day in availability and booking', () => {
     expect((await publicBook(at10(addDays(day, 1)))).status).toBe(201);
   });
 
-  it('refuses a booking on the closed local date, not the UTC date', async () => {
-    // Kolkata day D is closed. 00:30 on D is 19:00Z on D-1, so a check on
-    // the UTC date would let it through.
-    const day = addDays(localToday(KOLKATA, new Date()), 4);
+  it('refuses a booking on the closed IST date, not the UTC date', async () => {
+    // IST day D is closed. 00:30 on D is 19:00Z on D-1, so a check on the UTC
+    // date would let it through.
+    const day = addDays(localToday(new Date()), 4);
     await close(alice.cookie, orgA, roomK).send({ from: day, to: day });
     const early = await staffBook(bookingBody(`${day}T00:30:00+05:30`, roomK));
     expect(early.status).toBe(400);
     expect(early.body).toEqual(NOT_OFFERED);
-    // The evening before, still D-1 in Kolkata, is open.
+    // The evening before, still D-1 in IST, is open.
     const evening = await staffBook(
       bookingBody(`${addDays(day, -1)}T23:30:00+05:30`, roomK),
     );

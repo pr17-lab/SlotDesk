@@ -1,7 +1,7 @@
 // Listing, viewing and cancelling bookings through the real app on
 // the test database (D-033). Covers the session and origin checks (401,
-// 403), owner and staff access, the list's local-date range (the resource's
-// time zone, `to` included), validation (400), and isolation between
+// 403), owner and staff access, the list's IST date range (`to`
+// included), validation (400), and isolation between
 // organizations: another organization's resource or booking gets a 404
 // identical to one that does not exist, and is never changed.
 import pg from 'pg';
@@ -47,14 +47,13 @@ let serviceB: string;
 // because afterEach deletes every booking.
 let bookingB: string;
 
-// An India resource (Asia/Kolkata, +05:30, no DST) open Monday 09:00 to
-// 10:00.
+// A resource open Monday 09:00 to 10:00 IST.
 async function createResource(cookie: string, orgId: string): Promise<string> {
   const res = await request(app)
     .post(`/api/orgs/${orgId}/resources`)
     .set('Origin', TRUSTED_ORIGIN)
     .set('Cookie', cookie)
-    .send({ name: 'Chair', timeZone: 'Asia/Kolkata' });
+    .send({ name: 'Chair' });
   expect(res.status).toBe(201);
   const id = res.body.id as string;
   const hours = await request(app)
@@ -230,10 +229,9 @@ describe('listing bookings', () => {
     }
   });
 
-  // The resource is in India (+05:30), so local 2099-01-05 runs from
-  // 2099-01-04T18:30Z to 2099-01-05T18:30Z. Four bookings sit on the two
-  // edges of that day. Each case fails if the range is taken in UTC
-  // instead of the resource's zone, or if `to` is not included.
+  // IST 2099-01-05 runs from 2099-01-04T18:30Z to 2099-01-05T18:30Z. Four
+  // bookings sit on the two edges of that day. Each case fails if the range
+  // is taken in UTC instead of IST, or if `to` is not included.
   it.each([
     [
       'one local day',

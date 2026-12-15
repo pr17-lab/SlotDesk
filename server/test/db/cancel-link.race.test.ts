@@ -140,7 +140,6 @@ beforeAll(async () => {
   orgId = await createOrg(app, alice.cookie, 'Race Clinic');
   const room = await asOwner('post', `/api/orgs/${orgId}/resources`, {
     name: 'Room one',
-    timeZone: 'UTC',
   });
   roomId = room.body.id as string;
   const windows = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({

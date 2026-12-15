@@ -81,7 +81,6 @@ const asOwner = (
 async function createRoom(cookie: string, orgId: string, name: string) {
   const res = await asOwner(cookie, 'post', `/api/orgs/${orgId}/resources`, {
     name,
-    timeZone: 'UTC',
   });
   expect(res.status).toBe(201);
   const id = res.body.id as string;

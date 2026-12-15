@@ -3,12 +3,10 @@
 // free time, closed days and hours, who may use it, and bad bodies.
 //
 // The server decides "now" with the database's clock, so the tests build
-// everything around the real time. The resource's zone is picked so it is
-// about midday there, which keeps the 2 hours well away from local midnight.
+// everything around the real time in IST.
 import pg from 'pg';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { localToday } from '../../src/availability.js';
 import {
   createOrg,
   createUser,
@@ -31,16 +29,20 @@ const MINUTE = 60_000;
 const NO_FREE_TIME = 'No free time in the next 2 hours';
 
 const { app, pool } = await loadAppOnTestDatabase();
+// After the app loads: availability.js reads the config, which must see the
+// test database.
+const { localToday } = await import('../../src/availability.js');
 const { createClient } = requireTestDatabase();
 
-// An Etc/GMT zone where it is about 12:00 now. Etc/GMT-3 is UTC+3, so the
-// sign is the opposite of the offset.
-function middayZone(): string {
-  const offset = 12 - new Date().getUTCHours();
-  if (offset === 0) return 'Etc/GMT';
-  return offset > 0 ? `Etc/GMT-${offset}` : `Etc/GMT+${-offset}`;
-}
-const ZONE = middayZone();
+// Minutes since IST midnight when the file loads. IST is UTC+05:30 all year.
+const ist = new Date(Date.now() + 330 * MINUTE);
+const NOW_MINUTE = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+// A walk-in only looks at today in IST. After 22:30 IST there isn't enough of
+// today left for the cases that need a free start, so they wait for another
+// hour; test/availability.test.ts checks the same rules with a fixed clock.
+const TODAY_HAS_TIME = NOW_MINUTE <= 22 * 60 + 30;
+// The quarter-hour that has just started.
+const QUARTER = NOW_MINUTE - (NOW_MINUTE % 15);
 
 let client: pg.Client;
 let alice: TestUser; // owner of org A
@@ -106,10 +108,7 @@ async function setHours(
 }
 
 async function newRoom(cookie: string, orgId: string, name: string) {
-  const id = await post(cookie, `/api/orgs/${orgId}/resources`, {
-    name,
-    timeZone: ZONE,
-  });
+  const id = await post(cookie, `/api/orgs/${orgId}/resources`, { name });
   await setHours(cookie, orgId, id, 0, 1440);
   return id;
 }
@@ -196,7 +195,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-describe('POST /bookings/walk-in: the booking', () => {
+describe.skipIf(!TODAY_HAS_TIME)('POST /bookings/walk-in: the booking', () => {
   it('books the earliest free start from now, as confirmed and arrived', async () => {
     const before = Date.now();
     const res = await walkIn(alice.cookie, orgA, good());
@@ -296,7 +295,7 @@ describe('POST /bookings/walk-in: no free time', () => {
   it('is refused on a closed day', async () => {
     await client.query(
       'INSERT INTO closed_days (org_id, resource_id, closed_on) VALUES ($1, $2, $3)',
-      [orgA, room, localToday(ZONE, new Date())],
+      [orgA, room, localToday(new Date())],
     );
     const res = await walkIn(alice.cookie, orgA, good());
     expect(res.status).toBe(409);
@@ -304,23 +303,27 @@ describe('POST /bookings/walk-in: no free time', () => {
     expect(await rows()).toHaveLength(0);
   });
 
-  it('is refused after closing time', async () => {
-    // Local time is about 12:00; the room closed at 10:00.
-    await setHours(alice.cookie, orgA, room, 0, 600);
+  it.skipIf(QUARTER < 15)('is refused after closing time', async () => {
+    // The room closed a quarter-hour before now.
+    await setHours(alice.cookie, orgA, room, 0, QUARTER - 15);
     const res = await walkIn(alice.cookie, orgA, good());
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ error: NO_FREE_TIME });
     expect(await rows()).toHaveLength(0);
   });
 
-  it('is refused when opening is more than 2 hours away', async () => {
-    // Opens at 16:00. ZONE puts it between 12:00 and 13:00 when the file
-    // loads, so even if the hour turns mid-run, 16:00 is over 2 hours away.
-    await setHours(alice.cookie, orgA, room, 960, 1440);
-    const res = await walkIn(alice.cookie, orgA, good());
-    expect(res.status).toBe(409);
-    expect(await rows()).toHaveLength(0);
-  });
+  // Opens 2.5 hours after the current quarter-hour, so it is still over 2
+  // hours away if the clock passes a quarter-hour mid-run.
+  const opensAt = QUARTER + 150;
+  it.skipIf(opensAt > 1410)(
+    'is refused when opening is more than 2 hours away',
+    async () => {
+      await setHours(alice.cookie, orgA, room, opensAt, 1440);
+      const res = await walkIn(alice.cookie, orgA, good());
+      expect(res.status).toBe(409);
+      expect(await rows()).toHaveLength(0);
+    },
+  );
 
   it('is refused when the room has no hours at all', async () => {
     await request(app)
