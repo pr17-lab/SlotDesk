@@ -6,7 +6,6 @@ import { TIME_ZONE } from './config.js';
 // Type-only imports, so this file still loads no database code.
 import type { BookedRange } from './data/bookings.js';
 import type { WorkingWindow } from './data/working-hours.js';
-import { ARRIVED_EARLY_MINUTES } from './visit.js';
 
 // Slots start every 15 real minutes from the start of a window.
 export const SLOT_STEP_MINUTES = 15;
@@ -226,27 +225,4 @@ export function bookableSlot(input: {
     slots.find((slot) => Temporal.Instant.from(slot.startsAt).equals(start)) ??
     null
   );
-}
-
-// The earliest free start for a walk-in, or null. It only picks from what
-// availableSlots offers on today's IST date, so it follows the same
-// hours, closed days, bookings and 15-minute grid as any booking, and never
-// picks a start in the past. A start more than ARRIVED_EARLY_MINUTES from now
-// is too far off for someone standing at the desk, and it is also the limit
-// the visit rules give for pressing Arrived, so a walk-in is never saved in a
-// state they would refuse.
-export function walkInSlot(input: {
-  windows: WorkingWindow[];
-  durationMinutes: number;
-  bookings: BookedRange[];
-  closedDays: string[];
-  now: Date;
-}): Slot | null {
-  const today = localToday(input.now);
-  const [first] = availableSlots({ ...input, from: today, to: today });
-  if (first === undefined) {
-    return null;
-  }
-  const latest = input.now.getTime() + ARRIVED_EARLY_MINUTES * 60_000;
-  return Date.parse(first.startsAt) <= latest ? first : null;
 }

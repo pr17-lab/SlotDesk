@@ -5,8 +5,7 @@
 export const VISITS = ['expected', 'arrived', 'done', 'no_show'] as const;
 export type Visit = (typeof VISITS)[number];
 
-// Arrived may be pressed this long before the start: early patients, and a
-// walk-in booked into the next free slot.
+// Arrived may be pressed this long before the start, for early patients.
 export const ARRIVED_EARLY_MINUTES = 120;
 
 export type VisitChange =
