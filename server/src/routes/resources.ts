@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { normalizeTimeZone } from '../availability.js';
 import {
   createResource,
   getResource,
@@ -16,31 +15,9 @@ import { nameSchema } from './bookings.js';
 import { closedDaysRouter } from './closed-days.js';
 import { workingHoursRouter } from './working-hours.js';
 
-// Stores the normalised name, so 'asia/kolkata' is saved as 'Asia/Kolkata'.
-// z.NEVER tells TypeScript nothing comes back after an issue.
-export const timeZoneSchema = z
-  .string()
-  .max(64)
-  .transform((value, ctx) => {
-    const normalized = normalizeTimeZone(value);
-    if (normalized === null) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'Not a valid IANA time zone name',
-      });
-      return z.NEVER;
-    }
-    return normalized;
-  });
+const createResourceSchema = z.object({ name: nameSchema });
 
-const createResourceSchema = z.object({
-  name: nameSchema,
-  timeZone: timeZoneSchema,
-});
-
-// No timeZone here: it's fixed at creation, because changing it would
-// quietly move every working-hours window while bookings stay put (D-032).
-// Strict, so sending timeZone is a 400.
+// Strict, so a misspelt key is a 400.
 const renameResourceSchema = z.strictObject({ name: nameSchema });
 
 // No mergeParams: the organization comes from res.locals.membership.
@@ -68,7 +45,6 @@ resourcesRouter.post(
     const resource = await createResource(
       res.locals.membership.orgId,
       parsed.data.name,
-      parsed.data.timeZone,
     );
     res.status(201).json(resource);
   },

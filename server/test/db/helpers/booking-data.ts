@@ -19,7 +19,7 @@ export async function insertResource(
   name: string,
 ): Promise<bigint> {
   const r = await c.query<{ id: string }>(
-    "INSERT INTO resources (org_id, name, time_zone) VALUES ($1, $2, 'UTC') RETURNING id",
+    'INSERT INTO resources (org_id, name) VALUES ($1, $2) RETURNING id',
     [oid, name],
   );
   return BigInt(r.rows[0]!.id);

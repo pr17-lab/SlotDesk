@@ -4,7 +4,7 @@ import { daysInRange, MAX_RANGE_DAYS } from '../availability.js';
 // The from and to query rules, shared by availability and the booking list
 // so there's one copy, not two.
 
-// A local date such as 2026-11-23, in the resource's time zone.
+// An IST date such as 2026-11-23.
 //
 // abort: true matters: without it, a bad date like 2026-02-30 still reaches
 // the refines below, Temporal throws, and the route answers 500.

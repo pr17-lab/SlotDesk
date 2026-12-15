@@ -50,7 +50,7 @@ async function createResource(
     .post(`/api/orgs/${orgId}/resources`)
     .set('Origin', TRUSTED_ORIGIN)
     .set('Cookie', cookie)
-    .send({ name, timeZone: 'Europe/London' });
+    .send({ name });
   expect(res.status).toBe(201);
   return res.body.id as string;
 }

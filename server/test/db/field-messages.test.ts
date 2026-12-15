@@ -60,7 +60,7 @@ beforeAll(async () => {
   const room = await send(
     'post',
     `/api/orgs/${orgId}/resources`,
-    { name: 'Room', timeZone: 'UTC' },
+    { name: 'Room' },
     alice.cookie,
   );
   resourceId = room.body.id as string;
@@ -145,7 +145,7 @@ function expectOurWords(res: request.Response, path: string, message: string) {
 
 describe.each([
   ['business', (): string => '/api/orgs', {}],
-  ['room', (): string => `/api/orgs/${orgId}/resources`, { timeZone: 'UTC' }],
+  ['room', (): string => `/api/orgs/${orgId}/resources`, {}],
   ['invitation', (): string => `/api/orgs/${orgId}/invitations`, {}],
 ] as const)('a new %s', (_what, url, rest) => {
   const field = _what === 'invitation' ? 'label' : 'name';

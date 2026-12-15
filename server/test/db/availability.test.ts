@@ -46,8 +46,7 @@ let serviceA: string; // org A, 30 minutes
 let resourceB: string; // org B, Monday 09:00 to 10:00
 let serviceB: string; // org B, 30 minutes
 
-// An India resource (Asia/Kolkata, +05:30, no DST) with the given Monday
-// window, or no hours when window is null.
+// A resource with the given Monday window (IST), or no hours when window is null.
 async function createResource(
   cookie: string,
   orgId: string,
@@ -58,7 +57,7 @@ async function createResource(
     .post(`/api/orgs/${orgId}/resources`)
     .set('Origin', TRUSTED_ORIGIN)
     .set('Cookie', cookie)
-    .send({ name, timeZone: 'Asia/Kolkata' });
+    .send({ name });
   expect(res.status).toBe(201);
   const id = res.body.id as string;
   if (window !== null) {
@@ -210,11 +209,10 @@ describe('401 and the origin', () => {
 });
 
 describe('slots', () => {
-  it('returns the time zone and the three Monday slots', async () => {
+  it('returns the three Monday slots', async () => {
     const res = await get(alice.cookie, orgA, main);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      timeZone: 'Asia/Kolkata',
       slots: THREE_SLOTS,
       openWeekdays: [1],
       closedDays: [],
@@ -231,7 +229,6 @@ describe('slots', () => {
     const res = await get(alice.cookie, orgA, empty);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      timeZone: 'Asia/Kolkata',
       slots: [],
       openWeekdays: [],
       closedDays: [],
@@ -253,7 +250,6 @@ describe('slots', () => {
     const res = await get(bob.cookie, orgA, main);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      timeZone: 'Asia/Kolkata',
       slots: THREE_SLOTS,
       openWeekdays: [1],
       closedDays: [],

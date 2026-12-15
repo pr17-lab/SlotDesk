@@ -145,7 +145,6 @@ businessRouter.get(
     }
     const latest = latestStart(now).getTime();
     res.status(200).json({
-      timeZone: freeTimes.timeZone,
       slots: freeTimes.slots.filter(
         (slot) => Date.parse(slot.startsAt) < latest,
       ),
@@ -238,7 +237,6 @@ businessRouter.post(
       endsAt: result.booking.endsAt,
       serviceName: result.serviceName,
       resourceName: result.resourceName,
-      timeZone: result.timeZone,
       contactPhone: res.locals.publicOrg.contactPhone,
       contactEmail: res.locals.publicOrg.contactEmail,
     });

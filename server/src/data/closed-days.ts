@@ -44,9 +44,9 @@ export async function listClosedDaysFrom(
 // The closed dates createBooking needs, read on its own client after the row
 // lock. Not a function of the slot's date on purpose: parsing the start here
 // could disagree with bookableSlot about what a start means, and a missed
-// closed day would be a booking on a closed day. A start before the
-// resource's today is refused by `now` anyway, so the read starts two days
-// before the UTC date of `now` (the zone offsets span 26 hours).
+// closed day would be a booking on a closed day. A start before today in IST
+// is refused by `now` anyway, so the read starts two days before the UTC date
+// of `now`, which is always early enough.
 export async function readClosedDaysForBooking(
   client: pg.PoolClient,
   orgId: string,
@@ -65,7 +65,7 @@ export async function readClosedDaysForBooking(
 
 export type ClosedDay = { date: string; confirmedBookings: number };
 
-// Closes every local date from `from` to `to` for one resource and says how
+// Closes every IST date from `from` to `to` for one resource and says how
 // many confirmed bookings still start on each. Returns null if the resource
 // isn't in this organization.
 //
@@ -81,7 +81,6 @@ export type ClosedDay = { date: string; confirmedBookings: number };
 export async function closeDays(
   orgId: string,
   resourceId: string,
-  timeZone: string,
   from: string,
   to: string,
 ): Promise<ClosedDay[] | null> {
@@ -104,8 +103,8 @@ export async function closeDays(
     const days: ClosedDay[] = [];
     for (const date of dates) {
       // The day's UTC range comes from availability.ts, where every
-      // conversion between local time and UTC lives (D-032).
-      const range = localDaysToUtcRange(date, date, timeZone);
+      // conversion between IST and UTC lives (D-032).
+      const range = localDaysToUtcRange(date, date);
       const count = await client.query<{ count: number }>(
         `SELECT count(*)::int AS count FROM bookings
          WHERE org_id = $1 AND resource_id = $2 AND status = 'confirmed'

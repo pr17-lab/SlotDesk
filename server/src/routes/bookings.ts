@@ -75,8 +75,7 @@ const walkInSchema = createBookingSchema.omit({
 
 const NO_FREE_TIME = `No free time in the next ${ARRIVED_EARLY_MINUTES / 60} hours`;
 
-// resourceId is required because from and to are local dates in that
-// resource's time zone. The date rules are shared with availability.
+// from and to are IST dates. The date rules are shared with availability.
 const listBookingsQuerySchema = withDateRangeRules(
   z.strictObject({
     resourceId: idSchema,
@@ -184,7 +183,7 @@ bookingsRouter.post(
   },
 );
 
-// A resource's bookings that start on the local dates `from` to `to`,
+// A resource's bookings that start on the IST dates `from` to `to`,
 // confirmed and cancelled, oldest first.
 bookingsRouter.get('/', async (req: Request, res: Response): Promise<void> => {
   // shortcut: no pagination on the booking list; the 14-day limit keeps it small, add pagination if a resource can have hundreds of bookings in two weeks
@@ -196,14 +195,13 @@ bookingsRouter.get('/', async (req: Request, res: Response): Promise<void> => {
   const { resourceId, from, to } = parsed.data;
   const orgId = res.locals.membership.orgId;
 
-  // This lookup keeps other organizations out (it filters on org_id) and
-  // gives us the time zone.
+  // This lookup keeps other organizations out (it filters on org_id).
   const resource = await getResource(orgId, resourceId);
   if (resource === null) {
     notFoundHandler(req, res);
     return;
   }
-  const range = localDaysToUtcRange(from, to, resource.timeZone);
+  const range = localDaysToUtcRange(from, to);
   const bookings = await listBookings(
     orgId,
     resourceId,

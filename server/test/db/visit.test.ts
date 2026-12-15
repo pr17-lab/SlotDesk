@@ -120,7 +120,6 @@ async function createRoomAndService(
 ): Promise<{ room: string; service: string }> {
   const room = await asOwnerPost(cookie, `/api/orgs/${orgId}/resources`, {
     name: 'Chair',
-    timeZone: 'UTC',
   });
   expect(room.status).toBe(201);
   const windows = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({

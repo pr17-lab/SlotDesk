@@ -84,15 +84,12 @@ afterAll(async () => {
 describe('creating sample data', () => {
   it('creates a resource, a service and weekday hours, and returns them', async () => {
     const orgId = await createOrg(app, alice.cookie, 'Sample Happy Org');
-    const res = await postSampleData(alice.cookie, orgId, {
-      timeZone: 'asia/kolkata',
-    });
+    const res = await postSampleData(alice.cookie, orgId, {});
 
     expect(res.status).toBe(201);
     expect(res.body.resource).toEqual({
       id: expect.any(String),
       name: 'Dr. Meera Iyer',
-      timeZone: 'Asia/Kolkata',
     });
     expect(res.body.service).toEqual({
       id: expect.any(String),
@@ -123,10 +120,10 @@ describe('creating sample data', () => {
       .post(`/api/orgs/${orgId}/resources`)
       .set('Origin', TRUSTED_ORIGIN)
       .set('Cookie', alice.cookie)
-      .send({ name: 'Existing room', timeZone: 'UTC' });
+      .send({ name: 'Existing room' });
     expect(resource.status).toBe(201);
 
-    const res = await postSampleData(alice.cookie, orgId, { timeZone: 'UTC' });
+    const res = await postSampleData(alice.cookie, orgId, {});
 
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ error: 'This organization already has data' });
@@ -143,7 +140,7 @@ describe('creating sample data', () => {
       .send({ name: 'Existing service', durationMinutes: 15 });
     expect(service.status).toBe(201);
 
-    const res = await postSampleData(alice.cookie, orgId, { timeZone: 'UTC' });
+    const res = await postSampleData(alice.cookie, orgId, {});
 
     expect(res.status).toBe(409);
     expect(await countFor('resources', orgId)).toBe(0);
@@ -152,31 +149,35 @@ describe('creating sample data', () => {
 
   it('answers 409 the second time', async () => {
     const orgId = await createOrg(app, alice.cookie, 'Sample Twice Org');
-    const first = await postSampleData(alice.cookie, orgId, {
-      timeZone: 'UTC',
-    });
-    const second = await postSampleData(alice.cookie, orgId, {
-      timeZone: 'UTC',
-    });
+    const first = await postSampleData(alice.cookie, orgId, {});
+    const second = await postSampleData(alice.cookie, orgId, {});
 
     expect(first.status).toBe(201);
     expect(second.status).toBe(409);
     expect(await countFor('resources', orgId)).toBe(1);
   });
+
+  it('accepts a request with no body at all', async () => {
+    const orgId = await createOrg(app, alice.cookie, 'Sample No Body Org');
+    const res = await request(app)
+      .post(`/api/orgs/${orgId}/sample-data`)
+      .set('Origin', TRUSTED_ORIGIN)
+      .set('Cookie', alice.cookie);
+
+    expect(res.status).toBe(201);
+  });
 });
 
 describe('who may call it', () => {
   it('answers 403 for staff and creates nothing', async () => {
-    const res = await postSampleData(bob.cookie, staffOrg, { timeZone: 'UTC' });
+    const res = await postSampleData(bob.cookie, staffOrg, {});
 
     expect(res.status).toBe(403);
     expect(await countFor('resources', staffOrg)).toBe(0);
   });
 
   it('answers 404 for someone outside the organization', async () => {
-    const res = await postSampleData(carol.cookie, staffOrg, {
-      timeZone: 'UTC',
-    });
+    const res = await postSampleData(carol.cookie, staffOrg, {});
 
     expect(res.status).toBe(404);
     expect(await countFor('resources', staffOrg)).toBe(0);
@@ -186,7 +187,7 @@ describe('who may call it', () => {
     const res = await request(app)
       .post(`/api/orgs/${staffOrg}/sample-data`)
       .set('Origin', TRUSTED_ORIGIN)
-      .send({ timeZone: 'UTC' });
+      .send({});
 
     expect(res.status).toBe(401);
   });
@@ -194,10 +195,8 @@ describe('who may call it', () => {
 
 describe('validation', () => {
   it.each([
-    ['an invalid time zone', { timeZone: 'Mars/Base' }],
-    ['an offset instead of a zone', { timeZone: '+05:30' }],
-    ['no time zone', {}],
-    ['an unknown field', { timeZone: 'UTC', name: 'My room' }],
+    ['a time zone, which it no longer takes', { timeZone: 'Asia/Kolkata' }],
+    ['an unknown field', { name: 'My room' }],
   ])('answers 400 for %s and creates nothing', async (_case, body) => {
     const orgId = await createOrg(app, alice.cookie, 'Sample Invalid Org');
     const res = await postSampleData(alice.cookie, orgId, body);
@@ -236,7 +235,7 @@ describe('many requests at once', () => {
               Cookie: alice.cookie,
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ timeZone: 'UTC' }),
+            body: JSON.stringify({}),
           }).then((res) => res.status),
         ),
       );
@@ -264,9 +263,7 @@ describe('when a write fails', () => {
       FOR EACH ROW EXECUTE FUNCTION sample_data_test_fail();
     `);
     try {
-      const res = await postSampleData(alice.cookie, orgId, {
-        timeZone: 'UTC',
-      });
+      const res = await postSampleData(alice.cookie, orgId, {});
 
       expect(res.status).toBe(500);
       expect(await countFor('resources', orgId)).toBe(0);
@@ -280,9 +277,7 @@ describe('when a write fails', () => {
     }
 
     // With the trigger gone, the same organization can still get its data.
-    const retry = await postSampleData(alice.cookie, orgId, {
-      timeZone: 'UTC',
-    });
+    const retry = await postSampleData(alice.cookie, orgId, {});
     expect(retry.status).toBe(201);
   });
 });

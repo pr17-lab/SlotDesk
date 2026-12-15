@@ -32,8 +32,8 @@ const TRUSTED_ORIGIN = 'http://localhost:3000';
 // 15+ characters, the minimum set in src/auth.ts. Never printed.
 const PASSWORD = 'bookings-pw-15chars';
 const UNKNOWN = '999999';
-// 2099-01-05 is a Monday. The India resources are open 09:00 to 10:00
-// local (03:30Z to 04:30Z), and the service is 30 minutes, so the offered
+// 2099-01-05 is a Monday. The resources are open 09:00 to 10:00 IST
+// (03:30Z to 04:30Z), and the service is 30 minutes, so the offered
 // starts are 03:30Z, 03:45Z and 04:00Z.
 const NINE = '2099-01-05T03:30:00Z';
 const NINE_FIFTEEN = '2099-01-05T03:45:00Z';
@@ -54,8 +54,7 @@ let serviceA: string;
 let resourceB: string;
 let serviceB: string;
 
-// An India resource (Asia/Kolkata, +05:30, no DST) open Monday 09:00 to
-// 10:00.
+// A resource open Monday 09:00 to 10:00 IST.
 async function createResource(
   cookie: string,
   orgId: string,
@@ -65,7 +64,7 @@ async function createResource(
     .post(`/api/orgs/${orgId}/resources`)
     .set('Origin', TRUSTED_ORIGIN)
     .set('Cookie', cookie)
-    .send({ name, timeZone: 'Asia/Kolkata' });
+    .send({ name });
   expect(res.status).toBe(201);
   const id = res.body.id as string;
   const hours = await request(app)
@@ -87,7 +86,7 @@ async function createService(cookie: string, orgId: string): Promise<string> {
   return res.body.id as string;
 }
 
-// A booking request for org A's resource and service at 09:00 local, unless
+// A booking request for org A's resource and service at 09:00 IST, unless
 // a field is overridden. Sent as `body` so a case can send anything.
 const validBody = (extra: Record<string, unknown> = {}) => ({
   resourceId: resourceA,
@@ -232,7 +231,7 @@ describe('creating a booking', () => {
 
   // The client may write the instant with any offset; the stored start is
   // the slot's exact instant.
-  it('accepts the start written with the local offset', async () => {
+  it('accepts the start written with the IST offset', async () => {
     const res = await post(
       alice.cookie,
       orgA,
@@ -274,6 +273,14 @@ describe('409: the slot is taken', () => {
     const second = await post(bob.cookie, orgA, validBody());
     expect(second.status).toBe(409);
     expect(second.body).toEqual({ error: 'Conflict' });
+    expect(await countBookings()).toBe(1);
+  });
+
+  it('treats a +05:30 start and the same instant in Z as one slot', async () => {
+    const ist = validBody({ startsAt: '2099-01-05T09:00:00+05:30' });
+    expect((await post(alice.cookie, orgA, ist)).status).toBe(201);
+    const utc = await post(bob.cookie, orgA, validBody({ startsAt: NINE }));
+    expect(utc.status).toBe(409);
     expect(await countBookings()).toBe(1);
   });
 

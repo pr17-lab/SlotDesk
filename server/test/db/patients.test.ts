@@ -100,7 +100,7 @@ async function createRoomAndService(
     .post(`/api/orgs/${orgId}/resources`)
     .set('Origin', TRUSTED_ORIGIN)
     .set('Cookie', cookie)
-    .send({ name: roomName, timeZone: 'UTC' });
+    .send({ name: roomName });
   expect(room.status).toBe(201);
   const service = await request(app)
     .post(`/api/orgs/${orgId}/services`)

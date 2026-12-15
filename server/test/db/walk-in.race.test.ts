@@ -41,13 +41,11 @@ let orgId: string;
 let resourceId: string;
 let serviceId: string;
 
-// An Etc/GMT zone where it is about 12:00 now, so the next 2 hours stay on
-// one local day. Etc/GMT-3 is UTC+3.
-function middayZone(): string {
-  const offset = 12 - new Date().getUTCHours();
-  if (offset === 0) return 'Etc/GMT';
-  return offset > 0 ? `Etc/GMT-${offset}` : `Etc/GMT+${-offset}`;
-}
+// A walk-in only looks at today in IST (UTC+05:30). After 22:30 IST there
+// isn't enough of today left for any walk-in to get a time, so the race
+// waits for another hour.
+const ist = new Date(Date.now() + 330 * MINUTE);
+const TODAY_HAS_TIME = ist.getUTCHours() * 60 + ist.getUTCMinutes() <= 1350;
 
 beforeAll(async () => {
   client = createClient();
@@ -64,7 +62,7 @@ beforeAll(async () => {
     .post(`/api/orgs/${orgId}/resources`)
     .set('Origin', TRUSTED_ORIGIN)
     .set('Cookie', cookie)
-    .send({ name: 'Race Doctor', timeZone: middayZone() });
+    .send({ name: 'Race Doctor' });
   expect(resource.status).toBe(201);
   resourceId = resource.body.id as string;
 
@@ -159,45 +157,48 @@ async function overlappingPairs(): Promise<number> {
   return Number(result.rows[0]!.count);
 }
 
-it('10 walk-ins at once for one doctor: no 5xx, no two overlap, over 20 rounds', async () => {
-  let created = 0;
-  let noFreeTime = 0;
-  for (let round = 0; round < ROUNDS; round++) {
-    const answers = await fireRound();
+it.skipIf(!TODAY_HAS_TIME)(
+  '10 walk-ins at once for one doctor: no 5xx, no two overlap, over 20 rounds',
+  async () => {
+    let created = 0;
+    let noFreeTime = 0;
+    for (let round = 0; round < ROUNDS; round++) {
+      const answers = await fireRound();
 
-    for (const answer of answers) {
-      if (answer.status === 201) {
-        created++;
-        expect(answer.body.visit).toBe('arrived');
-      } else {
-        // Only the plain "no free time" answer: not a 5xx, not a bare
-        // Conflict from the overlap constraint.
-        expect(answer.status).toBe(409);
-        expect(answer.body.error).toBe('No free time in the next 2 hours');
-        noFreeTime++;
+      for (const answer of answers) {
+        if (answer.status === 201) {
+          created++;
+          expect(answer.body.visit).toBe('arrived');
+        } else {
+          // Only the plain "no free time" answer: not a 5xx, not a bare
+          // Conflict from the overlap constraint.
+          expect(answer.status).toBe(409);
+          expect(answer.body.error).toBe('No free time in the next 2 hours');
+          noFreeTime++;
+        }
       }
-    }
 
-    const starts = answers
-      .filter((answer) => answer.status === 201)
-      .map((answer) => Date.parse(answer.body.startsAt!));
-    for (let i = 0; i < starts.length; i++) {
-      for (let j = i + 1; j < starts.length; j++) {
-        const overlap =
-          starts[i]! < starts[j]! + DURATION &&
-          starts[j]! < starts[i]! + DURATION;
-        expect(overlap, 'two walk-ins were given overlapping times').toBe(
-          false,
-        );
+      const starts = answers
+        .filter((answer) => answer.status === 201)
+        .map((answer) => Date.parse(answer.body.startsAt!));
+      for (let i = 0; i < starts.length; i++) {
+        for (let j = i + 1; j < starts.length; j++) {
+          const overlap =
+            starts[i]! < starts[j]! + DURATION &&
+            starts[j]! < starts[i]! + DURATION;
+          expect(overlap, 'two walk-ins were given overlapping times').toBe(
+            false,
+          );
+        }
       }
+      expect(await overlappingPairs()).toBe(0);
+      await client.query('DELETE FROM bookings');
     }
-    expect(await overlappingPairs()).toBe(0);
-    await client.query('DELETE FROM bookings');
-  }
-  // Ten requests, room for fewer: both answers must have happened.
-  expect(created).toBeGreaterThan(0);
-  expect(noFreeTime).toBeGreaterThan(0);
-  console.log(
-    `walk-in race: ${created} booked, ${noFreeTime} had no free time`,
-  );
-});
+    // Ten requests, room for fewer: both answers must have happened.
+    expect(created).toBeGreaterThan(0);
+    expect(noFreeTime).toBeGreaterThan(0);
+    console.log(
+      `walk-in race: ${created} booked, ${noFreeTime} had no free time`,
+    );
+  },
+);
