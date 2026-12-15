@@ -30,8 +30,8 @@ const closeSchema = z
     path: ['to'],
   });
 
-// The dates that depend on today are checked once the room's time zone is
-// known. Same body as sendValidationError sends.
+// The dates that depend on today are checked after the room is found. Same
+// body as sendValidationError sends.
 function sendLimitError(res: Response, path: string, message: string): void {
   res.status(400).json({ error: 'Bad Request', details: [{ path, message }] });
 }
@@ -56,7 +56,7 @@ closedDaysRouter.get(
       notFoundHandler(req, res);
       return;
     }
-    const today = localToday(resource.timeZone, new Date());
+    const today = localToday(new Date());
     const closedDays = await listClosedDaysFrom(orgId, resourceId, today);
     res.status(200).json({ closedDays });
   },
@@ -83,7 +83,7 @@ closedDaysRouter.post(
       return;
     }
     const { from, to } = parsed.data;
-    const today = localToday(resource.timeZone, new Date());
+    const today = localToday(new Date());
     if (from < today) {
       sendLimitError(res, 'from', 'from must not be before today');
       return;
@@ -96,13 +96,7 @@ closedDaysRouter.post(
       );
       return;
     }
-    const days = await closeDays(
-      orgId,
-      resourceId,
-      resource.timeZone,
-      from,
-      to,
-    );
+    const days = await closeDays(orgId, resourceId, from, to);
     if (days === null) {
       notFoundHandler(req, res);
       return;

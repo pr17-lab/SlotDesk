@@ -1,25 +1,22 @@
 import { pool } from '../db.js';
 
-export type Resource = { id: string; name: string; timeZone: string };
-
-// The double quotes in "timeZone" keep the capital Z.
+export type Resource = { id: string; name: string };
 
 export async function createResource(
   orgId: string,
   name: string,
-  timeZone: string,
 ): Promise<Resource> {
   const result = await pool.query<Resource>(
-    `INSERT INTO resources (org_id, name, time_zone) VALUES ($1, $2, $3)
-     RETURNING id, name, time_zone AS "timeZone"`,
-    [orgId, name, timeZone],
+    `INSERT INTO resources (org_id, name) VALUES ($1, $2)
+     RETURNING id, name`,
+    [orgId, name],
   );
   return result.rows[0];
 }
 
 export async function listResources(orgId: string): Promise<Resource[]> {
   const result = await pool.query<Resource>(
-    `SELECT id, name, time_zone AS "timeZone"
+    `SELECT id, name
      FROM resources WHERE org_id = $1 ORDER BY id`,
     [orgId],
   );
@@ -31,14 +28,13 @@ export async function getResource(
   resourceId: string,
 ): Promise<Resource | null> {
   const result = await pool.query<Resource>(
-    `SELECT id, name, time_zone AS "timeZone"
+    `SELECT id, name
      FROM resources WHERE org_id = $1 AND id = $2`,
     [orgId, resourceId],
   );
   return result.rows[0] ?? null;
 }
 
-// Updates only the name: the time zone is fixed at creation (D-032).
 export async function renameResource(
   orgId: string,
   resourceId: string,
@@ -46,7 +42,7 @@ export async function renameResource(
 ): Promise<Resource | null> {
   const result = await pool.query<Resource>(
     `UPDATE resources SET name = $3 WHERE org_id = $1 AND id = $2
-     RETURNING id, name, time_zone AS "timeZone"`,
+     RETURNING id, name`,
     [orgId, resourceId, name],
   );
   return result.rows[0] ?? null;

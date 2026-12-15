@@ -1,6 +1,10 @@
 import path from 'node:path';
 import { z } from 'zod';
 
+// SlotDesk is India only: every room's hours, dates and times are IST.
+// Times are still stored as UTC instants.
+export const TIME_ZONE = 'Asia/Kolkata';
+
 // Exported on its own so the unit tests can hit every branch. The schema
 // below calls it too, so there's one set of rules.
 export const parsePort = (value: string | undefined): number => {

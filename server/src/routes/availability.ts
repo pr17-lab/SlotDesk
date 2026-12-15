@@ -31,7 +31,6 @@ export const availabilityQuerySchema = withDateRangeRules(
 // can tell a closed day from an open one with nothing free. closedDays are
 // the dates in the asked range the resource is closed on, as YYYY-MM-DD.
 export type FreeTimes = {
-  timeZone: string;
   slots: Slot[];
   openWeekdays: number[];
   closedDays: string[];
@@ -71,7 +70,6 @@ export async function findFreeTimes(
     range.end,
   );
   const slots = availableSlots({
-    timeZone: resource.timeZone,
     windows,
     durationMinutes: service.durationMinutes,
     bookings,
@@ -83,7 +81,7 @@ export async function findFreeTimes(
   // A day can have two windows. The query sorts by weekday, so the list
   // stays in order.
   const openWeekdays = [...new Set(windows.map((hours) => hours.weekday))];
-  return { timeZone: resource.timeZone, slots, openWeekdays, closedDays };
+  return { slots, openWeekdays, closedDays };
 }
 
 // mergeParams, because :resourceId is in the mount path in resources.ts.

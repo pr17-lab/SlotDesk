@@ -54,7 +54,6 @@ export type CreateBookingResult =
       booking: Booking;
       resourceName: string;
       serviceName: string;
-      timeZone: string;
     }
   | { status: 'notFound' }
   | { status: 'notOffered' }
@@ -138,7 +137,6 @@ export async function createBooking(
           booking,
           resourceName: resource.name,
           serviceName,
-          timeZone: resource.timeZone,
         };
       }
     }
@@ -154,7 +152,6 @@ export async function createBooking(
     }
 
     const slot = bookableSlot({
-      timeZone: resource.timeZone,
       windows: rules.windows,
       durationMinutes: rules.durationMinutes,
       closedDays: rules.closedDays,
@@ -208,7 +205,6 @@ export async function createBooking(
       booking,
       resourceName: resource.name,
       serviceName: rules.serviceName,
-      timeZone: resource.timeZone,
     };
   });
 }
@@ -258,7 +254,7 @@ export async function createWalkIn(
     }
     // The wide range, not just today's hours: a booking that started before
     // midnight can still run into an early slot.
-    const today = localToday(resource.timeZone, now);
+    const today = localToday(now);
     const range = bookingSearchRange(today, today);
     const bookings = await listConfirmedBookings(
       orgId,
@@ -268,7 +264,6 @@ export async function createWalkIn(
       client,
     );
     const slot = walkInSlot({
-      timeZone: resource.timeZone,
       windows: rules.windows,
       durationMinutes: rules.durationMinutes,
       bookings,
@@ -298,7 +293,7 @@ export async function createWalkIn(
 
 // The three steps booking and walk-in share, so neither has its own copy.
 
-// Locks the resource row and returns its name and time zone, or null if it
+// Locks the resource row and returns its name, or null if it
 // isn't in this organization. Every write that adds a booking for a resource
 // takes this lock first, so they queue up one after another.
 //
@@ -309,13 +304,9 @@ async function lockResource(
   client: pg.PoolClient,
   orgId: string,
   resourceId: string,
-): Promise<{ name: string; timeZone: string; dbNow: Date } | null> {
-  const result = await client.query<{
-    name: string;
-    timeZone: string;
-    dbNow: Date;
-  }>(
-    `SELECT name, time_zone AS "timeZone", now() AS "dbNow" FROM resources
+): Promise<{ name: string; dbNow: Date } | null> {
+  const result = await client.query<{ name: string; dbNow: Date }>(
+    `SELECT name, now() AS "dbNow" FROM resources
      WHERE org_id = $1 AND id = $2 FOR UPDATE`,
     [orgId, resourceId],
   );
@@ -602,7 +593,6 @@ type ManagedVisit = {
   resourceName: string;
   startsAt: Date;
   endsAt: Date;
-  timeZone: string;
   cancelBefore: Date;
 };
 
@@ -616,7 +606,7 @@ export type ManagedBooking = ManagedBusiness &
 // cancel just changed. $2 is CANCEL_NOTICE_HOURS.
 const MANAGED_COLUMNS = `o.name AS "businessName", s.name AS "serviceName",
   r.name AS "resourceName", b.starts_at AS "startsAt", b.ends_at AS "endsAt",
-  r.time_zone AS "timeZone", b.status,
+  b.status,
   b.starts_at - make_interval(hours => $2) AS "cancelBefore",
   o.contact_phone AS "contactPhone", o.contact_email AS "contactEmail",
   o.booking_slug AS "bookingSlug", b.starts_at <= now() AS started`;

@@ -3,7 +3,7 @@ import type { Resource } from './resources.js';
 import type { Service } from './services.js';
 import { SELECT_WORKING_HOURS, type WorkingWindow } from './working-hours.js';
 
-// Monday to Friday, 09:00 to 17:00 in the resource's time zone.
+// Monday to Friday, 09:00 to 17:00 IST.
 const SAMPLE_WINDOWS: WorkingWindow[] = [1, 2, 3, 4, 5].map((weekday) => ({
   weekday,
   startMinute: 540,
@@ -23,7 +23,6 @@ export type SampleDataResult =
 // organization with no resources and no services yet.
 export async function createSampleData(
   orgId: string,
-  timeZone: string,
 ): Promise<SampleDataResult> {
   return withTransaction(async (client) => {
     // The lock makes a second request at the same moment wait here until
@@ -46,9 +45,9 @@ export async function createSampleData(
     // The existing create functions each use the pool, not this
     // transaction, so the inserts are written out here.
     const resource = await client.query<Resource>(
-      `INSERT INTO resources (org_id, name, time_zone) VALUES ($1, $2, $3)
-       RETURNING id, name, time_zone AS "timeZone"`,
-      [orgId, 'Dr. Meera Iyer', timeZone],
+      `INSERT INTO resources (org_id, name) VALUES ($1, $2)
+       RETURNING id, name`,
+      [orgId, 'Dr. Meera Iyer'],
     );
     const resourceId = resource.rows[0]!.id;
     const service = await client.query<Service>(
