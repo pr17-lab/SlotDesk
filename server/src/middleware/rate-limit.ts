@@ -23,15 +23,8 @@ export const makeRateLimiter = (
 // Every request to /api/orgs, reads included: they cost CPU and database time.
 export const requestLimiter = makeRateLimiter(config.requestRateLimit);
 
-// The patient lookup is a POST (the phone number stays out of the address)
-// but changes nothing, and the booking dialog calls it while staff type. A
-// front desk shares one address, so it must not use up the booking budget.
-// req.path is relative to where the limiter is mounted: /<orgId>/patients/lookup.
-const PATIENT_LOOKUP_PATH = /^\/[^/]+\/patients\/lookup\/?$/;
-
 export const skipWriteLimit = (req: Request): boolean =>
-  SAFE_METHODS.has(req.method) ||
-  (req.method === 'POST' && PATIENT_LOOKUP_PATH.test(req.path));
+  SAFE_METHODS.has(req.method);
 
 // Requests that change data. The tighter limit that keeps one client from
 // filling the database.

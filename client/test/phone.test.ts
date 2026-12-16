@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { phoneIsComplete, phoneKey } from '../src/phone';
+import { phoneIsComplete } from '../src/phone';
 
 it.each([
   '9876543210',
@@ -28,15 +28,4 @@ it.each([
   ['more than 20 characters', '98765 43210 98765 43210'],
 ])('does not call %s a complete number', (_label, typed) => {
   expect(phoneIsComplete(typed)).toBe(false);
-});
-
-it('turns every way of typing one number into the same key', () => {
-  for (const typed of [
-    '98765 43210',
-    '098765-43210',
-    '+91 (98765) 43210',
-    '919876543210',
-  ]) {
-    expect(phoneKey(typed)).toBe('9876543210');
-  }
 });

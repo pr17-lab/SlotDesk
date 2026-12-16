@@ -1,6 +1,6 @@
 // The phone number rules the booking dialog needs, copied from the server's
 // phoneProblem (server/src/phone.ts). The server decides; this only says when
-// a typed number is complete enough to look up.
+// a typed number is complete.
 
 // True when the server would accept this number: Indian, in one of its three
 // shapes (10 digits, 0 and 10 digits, 91 and 10 digits).
@@ -16,10 +16,4 @@ export function phoneIsComplete(typed: string): boolean {
     return true;
   }
   return digits.length === 12 && digits.startsWith('91') && digits[2] !== '0';
-}
-
-// The last 10 digits: the same number however it was typed, like the
-// server's phone_key. Only meaningful for a complete number.
-export function phoneKey(typed: string): string {
-  return typed.replace(/\D/g, '').slice(-10);
 }
