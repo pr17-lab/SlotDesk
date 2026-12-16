@@ -229,7 +229,7 @@ const VISIT_REFUSALS: Record<
   string
 > = {
   cancelled: 'This booking is cancelled',
-  tooEarlyArrived: 'Too early to mark arrived',
+  tooEarlyArrived: 'Too early to mark as waiting',
   tooEarlyNoShow: 'Too early to mark no-show',
   notAllowed: 'Not possible from the current state. Undo the last change first',
 };

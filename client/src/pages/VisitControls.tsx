@@ -4,7 +4,7 @@ import type { Booking, Visit } from '../api';
 import { Badge, FormMessage, SecondaryButton } from '../ui';
 import type { organizationAction } from './Organization';
 
-// Arrived is offered this long before the start. The server has the same rule
+// Waiting is offered this long before the start. The server has the same rule
 // and is the one that decides; this only hides buttons that would be refused.
 const ARRIVED_EARLY_MS = 2 * 60 * 60 * 1000;
 
@@ -68,11 +68,11 @@ export function VisitControls({
 
   const buttons: Record<Visit, ReactNode[]> = {
     expected: [
-      now >= start - ARRIVED_EARLY_MS && button('main', 'arrived', 'Arrived'),
+      now >= start - ARRIVED_EARLY_MS && button('main', 'arrived', 'Waiting'),
       now >= start && button('second', 'no_show', 'No-show'),
     ],
     arrived: [
-      button('main', 'done', 'Done'),
+      button('main', 'done', 'Seen'),
       button('second', 'expected', 'Undo', true),
     ],
     done: [button('main', 'arrived', 'Undo', true)],
