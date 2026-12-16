@@ -234,7 +234,7 @@ export async function organizationAction({
       return { notice: 'Invite cancelled' };
     }
 
-    // The server says why a move is refused ("Too early to mark arrived").
+    // The server says why a move is refused ("Too early to mark as waiting").
     if (intent === 'set-visit') {
       await api(
         `/orgs/${orgId}/bookings/${String(form.get('bookingId'))}/visit`,

@@ -93,17 +93,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('offers Arrived from two hours before the start and No-show only after it', async () => {
+it('offers Waiting from two hours before the start and No-show only after it', async () => {
   openToday();
 
   // Started two hours ago: both.
   const started = await patient('Priya');
-  expect(started.getByRole('button', { name: 'Arrived: Priya' })).toBeTruthy();
+  expect(started.getByRole('button', { name: 'Waiting: Priya' })).toBeTruthy();
   expect(started.getByRole('button', { name: 'No-show: Priya' })).toBeTruthy();
-  // Starts in an hour: Arrived, but it is too early to be a no-show.
+  // Starts in an hour: Waiting, but it is too early to be a no-show.
   const upcoming = await patient('Asha Rao');
   expect(
-    upcoming.getByRole('button', { name: 'Arrived: Asha Rao' }),
+    upcoming.getByRole('button', { name: 'Waiting: Asha Rao' }),
   ).toBeTruthy();
   expect(upcoming.queryByRole('button', { name: /No-show/ })).toBeNull();
   // Starts in four hours: nothing yet, and no label.
@@ -112,30 +112,30 @@ it('offers Arrived from two hours before the start and No-show only after it', a
   expect(far.queryByText(/Waiting|Seen|No-show/)).toBeNull();
 });
 
-it('marks a patient as arrived, then seen, with Undo each time', async () => {
+it('marks a patient as waiting, then seen, with Undo each time', async () => {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const api = openToday();
 
   await user.click(
     (await patient('Asha Rao')).getByRole('button', {
-      name: 'Arrived: Asha Rao',
+      name: 'Waiting: Asha Rao',
     }),
   );
   expect(api.callsTo('PUT', visitPath('b2'))[0]!.body).toEqual({
     visit: 'arrived',
   });
-  // The list is read again; Arrived gives way to Done and Undo.
+  // The list is read again; Waiting gives way to Seen and Undo.
   const waiting = await patient('Asha Rao');
   await waitFor(() => expect(waiting.getByText('Waiting')).toBeTruthy());
-  expect(waiting.queryByRole('button', { name: /^Arrived/ })).toBeNull();
+  expect(waiting.queryByRole('button', { name: /^Waiting/ })).toBeNull();
 
-  await user.click(waiting.getByRole('button', { name: 'Done: Asha Rao' }));
+  await user.click(waiting.getByRole('button', { name: 'Seen: Asha Rao' }));
   expect(api.callsTo('PUT', visitPath('b2'))[1]!.body).toEqual({
     visit: 'done',
   });
   const seen = await patient('Asha Rao');
   await waitFor(() => expect(seen.getByText('Seen')).toBeTruthy());
-  expect(seen.queryByRole('button', { name: /^Done/ })).toBeNull();
+  expect(seen.queryByRole('button', { name: /^Seen/ })).toBeNull();
 
   await user.click(seen.getByRole('button', { name: 'Undo: Asha Rao' }));
   expect(api.callsTo('PUT', visitPath('b2'))[2]!.body).toEqual({
@@ -158,7 +158,7 @@ it('marks a no-show and undoes it back to expected', async () => {
     expect(marked.getByRole('button', { name: 'Undo: Priya' })).toBeTruthy(),
   );
   expect(marked.getByText('No-show')).toBeTruthy();
-  expect(marked.queryByRole('button', { name: /^Arrived/ })).toBeNull();
+  expect(marked.queryByRole('button', { name: /^Waiting/ })).toBeNull();
 
   await user.click(marked.getByRole('button', { name: 'Undo: Priya' }));
   expect(api.callsTo('PUT', visitPath('b1'))[1]!.body).toEqual({
@@ -166,7 +166,7 @@ it('marks a no-show and undoes it back to expected', async () => {
   });
   const again = await patient('Priya');
   await waitFor(() =>
-    expect(again.getByRole('button', { name: 'Arrived: Priya' })).toBeTruthy(),
+    expect(again.getByRole('button', { name: 'Waiting: Priya' })).toBeTruthy(),
   );
 });
 
@@ -174,19 +174,19 @@ it("shows the server's reason when it refuses the change", async () => {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const api = openToday();
   api.failNext('PUT', visitPath('b2'), 409, {
-    error: 'Too early to mark arrived',
+    error: 'Too early to mark as waiting',
   });
 
   await user.click(
     (await patient('Asha Rao')).getByRole('button', {
-      name: 'Arrived: Asha Rao',
+      name: 'Waiting: Asha Rao',
     }),
   );
-  expect(await screen.findByText('Too early to mark arrived')).toBeTruthy();
-  // Nothing changed: Arrived is still offered.
+  expect(await screen.findByText('Too early to mark as waiting')).toBeTruthy();
+  // Nothing changed: Waiting is still offered.
   expect(
     (await patient('Asha Rao')).getByRole('button', {
-      name: 'Arrived: Asha Rao',
+      name: 'Waiting: Asha Rao',
     }),
   ).toBeTruthy();
 });
@@ -196,7 +196,7 @@ it('lets staff mark visits too', async () => {
 
   expect(
     (await patient('Asha Rao')).getByRole('button', {
-      name: 'Arrived: Asha Rao',
+      name: 'Waiting: Asha Rao',
     }),
   ).toBeTruthy();
 });
@@ -205,7 +205,7 @@ it('keeps the buttons above the row link, so a press does not open the room', as
   openToday();
 
   const button = (await patient('Asha Rao')).getByRole('button', {
-    name: 'Arrived: Asha Rao',
+    name: 'Waiting: Asha Rao',
   });
   expect(button.closest('div')!.className).toContain('relative');
 });
@@ -238,6 +238,6 @@ it('shows the label on the schedule list, with no buttons, and hides Cancel once
   expect(row('Meera').queryByText(/Waiting|Seen|No-show/)).toBeNull();
   expect(row('Meera').getByRole('button', { name: /^Cancel/ })).toBeTruthy();
   expect(
-    list.queryByRole('button', { name: /^(Arrived|Done|Undo)/ }),
+    list.queryByRole('button', { name: /^(Waiting|Seen|Undo)/ }),
   ).toBeNull();
 });

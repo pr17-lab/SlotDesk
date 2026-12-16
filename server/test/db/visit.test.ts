@@ -315,7 +315,7 @@ describe('the moves', () => {
     const id = await insertBooking(AWAY);
     const res = await mark(bob.cookie, orgA, id, 'arrived');
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ error: 'Too early to mark arrived' });
+    expect(res.body).toEqual({ error: 'Too early to mark as waiting' });
     expect((await rowOf(id)).visit).toBe('expected');
   });
 
